@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.1
+
+Documentation update (no code changes):
+
+- Restructured the README with a prominent live demo link, collapsible detail
+  sections, and pub/CI/license badges.
+- Added streaming and live-edit benchmarks comparing `markdown_kit` against
+  `flutter_markdown` and `SelectionArea`.
+- Added a Simplified Chinese README (`README.zh-CN.md`).
+
 ## 1.0.0
 
 First public release.
