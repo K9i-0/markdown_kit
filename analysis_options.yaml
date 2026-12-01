@@ -7,6 +7,7 @@ analyzer:
     strict-raw-types: true
   exclude:
     - build/**
+    - tool/compare_benchmark/**
 
 linter:
   rules:

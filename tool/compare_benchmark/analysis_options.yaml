@@ -1,0 +1,7 @@
+# Standalone options so formatting/running inside tool/compare_benchmark
+# does not try to resolve the parent package's dev_dependencies.
+analyzer:
+  language:
+    strict-casts: true
+    strict-inference: true
+    strict-raw-types: true

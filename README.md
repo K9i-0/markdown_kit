@@ -245,6 +245,56 @@ On desktop, selection also works with the mouse and keyboard: drag,
 double-click for a word, triple-click for a block, Shift+arrows, and the
 platform's copy and select-all shortcuts.
 
+## Benchmarks
+
+`flutter_markdown` (and its successor `flutter_markdown_plus`) was designed for
+finished, static documents — not replies that arrive token by token in an AI
+chat or long documents updated on every keystroke. The measurements below show
+how the two designs scale under those incremental workloads; on a finished
+document rendered once (`SelectionArea` + `MarkdownBody` vs `MarkdownView`),
+the difference is modest.
+
+Measured with the reproducible harness in
+[`tool/compare_benchmark/`](tool/compare_benchmark) on the same machine
+(Flutter 3.50.1, `markdown` 7.3.1, `flutter_markdown` 0.7.7+1, `markdown_kit`
+1.0.0, viewport 420×680). Numbers are wall-clock medians in a debug Dart VM —
+useful for relative comparison rather than release-build absolutes.
+
+### Streaming a 6 KB reply (16-char chunks, 383 frames)
+
+| Setup | Total | Frame median | Frame p95 | Frame max | Relative |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `flutter_markdown` (`selectable: true`) | 21,085 ms | 50.68 ms | 101.59 ms | 337.33 ms | 1.0× |
+| `SelectionArea` + `flutter_markdown` | 4,392 ms | 11.01 ms | 21.55 ms | 26.79 ms | 4.8× |
+| **`markdown_kit`** (`isStreaming: true`) | **677 ms** | **1.47 ms** | **5.87 ms** | **9.05 ms** | **31.2×** (6.5× vs `SelectionArea`) |
+
+Across the 383 frames, `markdown_kit` built 345 top-level blocks and reused
+9,090 (96.3% reuse).
+
+### Cost of one streaming token as the reply grows (frame median)
+
+| Document size | `flutter_markdown` (`selectable: true`) | `SelectionArea` + `flutter_markdown` | **`markdown_kit`** | vs `SelectionArea` |
+| --- | ---: | ---: | ---: | ---: |
+| 2.2 KB (3 sections) | 36.93 ms | 6.90 ms | **1.18 ms** | 5.8× |
+| 6.0 KB (8 sections) | 96.41 ms | 17.87 ms | **2.11 ms** | 8.5× |
+| 12.0 KB (16 sections) | 188.71 ms | 38.14 ms | **3.31 ms** | 11.5× |
+| 24.0 KB (32 sections) | 420.06 ms | 80.18 ms | **9.04 ms** | 8.9× |
+
+### Cold initial render and mid-document live edit (24 KB document)
+
+| Workload | `flutter_markdown` (`selectable: true`) | `SelectionArea` + `flutter_markdown` | **`markdown_kit`** | vs `SelectionArea` |
+| --- | ---: | ---: | ---: | ---: |
+| Cold render (`MarkdownView`) | 688.92 ms | 95.81 ms | **68.81 ms** | 1.4× |
+| Cold render (`SliverMarkdownView`) | — | 95.81 ms | **15.55 ms** | 6.2× |
+| Live edit (per keystroke, median) | — | 102.71 ms | **9.39 ms** | 10.9× |
+
+On the live-edit run (15 keystrokes), `markdown_kit` built 15 blocks and reused
+2,880 (99.5% reuse). To reproduce on your own machine:
+
+```sh
+cd tool/compare_benchmark && flutter pub get && flutter test test/benchmark_test.dart
+```
+
 ## Behaviour worth knowing
 
 - **Raw HTML is shown as text**, except `<br>`, `<b>`/`<strong>`,
