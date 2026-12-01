@@ -3,12 +3,19 @@
 [![pub package](https://img.shields.io/pub/v/markdown_kit.svg)](https://pub.dev/packages/markdown_kit)
 [![CI](https://github.com/K9i-0/markdown_kit/actions/workflows/check_pr.yml/badge.svg)](https://github.com/K9i-0/markdown_kit/actions/workflows/check_pr.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Live Demo](https://img.shields.io/badge/demo-live-brightgreen.svg)](https://k9i-0.github.io/markdown_kit/)
 
-Markdown for AI chat in Flutter: text that arrives token by token, in a
-scrolling list, that people still want to select and copy.
+English | [简体中文](https://github.com/K9i-0/markdown_kit/blob/main/README.zh-CN.md)
+
+Markdown for AI chat in Flutter: streaming-safe parsing, block-level reuse, and
+text selection across blocks that survives lazy-list scrolling.
 
 <p align="center">
   <img src="doc/demo.gif" width="330" alt="A reply streams into a chat; a word is selected with a long-press, the selection is dragged across a list, a code block and a table, and the list is scrolled with the selection kept.">
+</p>
+
+<p align="center">
+  <a href="https://k9i-0.github.io/markdown_kit/"><strong>Try the live web demo →</strong></a>
 </p>
 
 <table>
@@ -26,241 +33,31 @@ scrolling list, that people still want to select and copy.
   </tr>
 </table>
 
-Most Markdown widgets are built for a finished document. A chat with an agent
-is different, and that is where they hurt:
+## Why `markdown_kit`?
 
-- **The reply is still being written.** Re-parsing and rebuilding everything
-  on each token wastes work on long answers, and half-typed syntax flashes as
-  raw `**`, backticks and pipes. Here finished blocks are parsed and built
-  once, and unfinished bold, links, code, tables and fences are held back
-  until they are complete.
-- **Selection has to survive.** With widget-based selection the highlight is
-  lost when a message scrolls out of a lazy list or its text updates. Here the
-  selection is anchored in the document, so it stays through scrolling,
-  rebuilds and streaming.
-- **Fingers are imprecise.** Dragging a selection handle should not scroll the
-  list behind it or trigger the back swipe. Handles here have an opaque 44pt
-  hit area, and dragging one to the edge scrolls the list for you.
-- **People copy from answers.** Copy gives clean text without bullet glyphs or
-  code block headers, or the Markdown structure when you want it.
+Most Markdown widgets are built for finished documents. AI chat streams token
+by token inside a scrolling list — and that is where they hurt:
 
-It is built on `package:flutter/widgets.dart` only (no Material or Cupertino
-import), so colours, text styles, handles, the context menu and every block
-can be replaced.
+- **Streaming without flicker** — Finished blocks are parsed and built once.
+  Unclosed bold, links, inline code, tables and fences are held back until they
+  are complete.
+- **Selection that survives** — Anchored in the document model rather than
+  widgets, so highlights stay intact across lazy-list scrolling, rebuilds and
+  incoming tokens.
+- **Touch-friendly handles** — Opaque 44pt hit targets prevent accidental list
+  scrolling or back swipes, and dragging near an edge auto-scrolls the list.
+- **Clean copy** — Copies clean text without bullet glyphs or code-block
+  headers, or **Copy as Markdown** when you want the structure back.
 
-It was written for [CC Pocket](https://github.com/K9i-0/ccpocket), a mobile
-client for coding agents, and renders every message there. CC Pocket has
-shipped continuously since January 2026, most of that time on other Markdown
-widgets. What is held back while streaming, how a selection behaves in a lazy
-list, what Copy returns and how large a handle has to be were each decided by
-a problem met in that app.
-
-## When to use something else
-
-- **You are rendering HTML documents.** Like most Markdown widgets for
-  Flutter, this one does not lay out HTML. It maps a short list of tags onto
-  its own nodes (see [Behaviour worth knowing](#behaviour-worth-knowing)) and
-  shows the rest as text, so layout tags such as `<div>` and `<span>` stay
-  as written. The list was chosen from what agents emit inside Markdown.
-  For HTML itself use an HTML widget such as
-  [flutter_widget_from_html](https://pub.dev/packages/flutter_widget_from_html);
-  for Markdown with a much longer tag list,
-  [gpt_markdown](https://pub.dev/packages/gpt_markdown).
-- **You want math typeset with no extra code.** `\(…\)` and `\[…\]` are
-  parsed and handed to a builder, and the package ships no typesetter. The
-  example adds one with
-  [flutter_math_fork](https://pub.dev/packages/flutter_math_fork) in a single
-  file you can copy, [`example/lib/math.dart`](example/lib/math.dart); CC
-  Pocket renders math the same way.
-- **You are on Flutter older than 3.50.**
-
-## Requirements
-
-- Flutter 3.50 or later (Dart 3.14). Older versions are not supported: the
-  test suite fails on Flutter 3.47.
-- An `Overlay` above the Markdown, which every `Navigator` (and so every
-  `WidgetsApp`, `MaterialApp` or `CupertinoApp` with a `home` or routes)
-  provides. Selection handles and the context menu are drawn in it.
-
-## A chat screen
-
-One `MarkdownSelectionScope` above the list, one `MarkdownView` per reply:
-
-```dart
-final controller = MarkdownSelectionController(
-  // A chat usually wants a selection to stay inside one message.
-  allowCrossDocumentSelection: false,
-);
-
-MarkdownSelectionScope(
-  controller: controller,
-  child: ListView.builder(
-    reverse: true,
-    itemCount: messages.length,
-    itemBuilder: (context, index) {
-      final message = messages[messages.length - 1 - index];
-      return MarkdownView(
-        data: message.text,
-        // Only the block still being written is re-parsed and rebuilt.
-        isStreaming: message.isStreaming,
-        // A stable id lets the selection survive the item scrolling away
-        // and the switch from streaming to finished.
-        documentId: message.id,
-        documentOrder: index,
-        builders: MarkdownBuilders(
-          onLinkTap: (url, title) {
-            // Open the link.
-          },
-        ),
-      );
-    },
-  ),
-)
-```
-
-- Every `MarkdownView`, `SliverMarkdownView` and `SelectablePlainText` below
-  the scope joins the same selection. Use `SelectablePlainText` for the
-  user's own messages.
-- While `isStreaming` is true, syntax that is still missing its closing half
-  is not shown. When the reply is finished, pass `isStreaming: false` and the
-  whole text is rendered.
-- Dispose the controller when the screen goes away. It keeps the parsed
-  document of every view it has seen (unless that view sets
-  `keepDocumentOnDispose: false`), which is what lets a selection reach text
-  that has scrolled out of a lazy list.
-
-A runnable demo with three tabs — streaming **Chat**, live-preview **Editor**,
-and a **Showcase** using `SliverMarkdownView` — lives in [`example/`](example).
-Try it in a browser at <https://k9i-0.github.io/markdown_kit/>.
-It includes a `web/` target so it can be run directly in a browser
-(`cd example && flutter run -d chrome`) or built for static hosting
-(`flutter build web --release`). For mobile or desktop targets, run
-`flutter create .` inside `example/` once.
-
-Outside a chat, `MarkdownView(data: text)` on its own is enough: without a
-scope above it, it manages selection for that one document.
-
-## Going further
-
-### One long document
-
-Inside a `CustomScrollView`, `SliverMarkdownView` builds only the blocks near
-the viewport while the whole document stays selectable. It needs a
-`MarkdownSelectionScope` above the scroll view.
-
-### An editor with a live preview
-
-The package renders Markdown and does not edit it. What it gives an editor is
-a preview that keeps up with typing, and a way to tell which block came from
-which part of the source.
-
-<p align="center">
-  <img src="doc/editor.png" width="560" alt="Markdown source on the left with its syntax coloured and the caret in a code block; on the right the rendered document scrolled to the same place, with a bar beside that code block.">
-</p>
-
-```dart
-// One parser for the editor. Every keystroke is a new text and none of them
-// comes back, so the cache of whole documents is off.
-final parser = GfmMarkdownParser(maxCacheEntries: 0);
-
-final document = parser.parse(controller.text);
-
-MarkdownView(
-  document: document,
-  builders: builders, // the same instance on every build
-  blockWrapper: wrapBlock, // (index, block, child) => a widget around child
-)
-```
-
-- Only the block being typed in is parsed and built again. A block added or
-  removed in the middle keeps the state and layout of the blocks after it.
-- `document.blockSourceRanges[i]` is the stretch of source block `i` came
-  from, and `document.blockIndexAtSourceOffset(caret)` the block a position is
-  in. Blocks with no blank line between them share a range.
-- `blockWrapper` wraps the widget of each top-level block, which is enough to
-  find a block on screen, scroll to it, or mark the one being edited.
-
-[`example/lib/editor.dart`](example/lib/editor.dart) puts these together:
-source and preview side by side that scroll in step, a marker on the block the
-caret is in, and a tap on a block that jumps to its source. Run it with
-`flutter run -t lib/editor.dart`.
-
-The source pane of that example is a plain Flutter text field, and in a long
-document it is what a keystroke costs: a text field lays out all of its text
-again on every change. On a 24 KB document a keystroke took 9 ms in a profile
-build on a Mac, 6 ms of it in the text field and under 1 ms in the parser.
-
-### Appearance
-
-```dart
-MarkdownTheme(
-  data: MarkdownThemeData.dark().copyWith(
-    bodyStyle: const TextStyle(fontSize: 16, height: 1.5),
-  ),
-  child: child,
-)
-```
-
-`MarkdownThemeData` has a style object for each construct (code blocks, inline
-code, quotes, alerts, tables, details, footnotes, math) and compares by value,
-so an unchanged theme never rebuilds anything.
-
-### Extension points
-
-`MarkdownBuilders` replaces individual pieces:
-
-| Builder | Replaces |
-| --- | --- |
-| `codeHighlighter` | The spans of a code block. Return spans whose text equals the code. |
-| `codeBlockBuilder` | The frame around a code block (header, copy button). |
-| `inlineCodeBuilder`, `inlineLinkBuilder`, `customInlineBuilder` | Inline spans. |
-| `imageBuilder` | Images. The default loads `http(s)` URLs and shows a chip for anything else. |
-| `tableBuilder`, `alertBuilder` | Those blocks. |
-| `blockLatexBuilder`, `inlineLatexBuilder` | LaTeX math. Return `null` to keep the built-in Unicode rendering, for example for a formula your typesetter rejects. |
-| `onLinkTap` | What a tap on a link does. Without it links are not tappable. |
-
-Math is not typeset: `\(…\)` and `\[…\]` are parsed and shown as readable text
-until you supply the LaTeX builders with a renderer of your choice. The package
-does not depend on one. The example wires
-[flutter_math_fork](https://pub.dev/packages/flutter_math_fork) into both
-builders in [`example/lib/math.dart`](example/lib/math.dart), including the two
-things that integration needs: one parsed tree per formula, and a dry baseline
-for formulas inside tables. `$…$` is opt-in
-(`MarkdownParserOptions(enableDollarLatex: true)`) because prose about prices
-would otherwise turn into formulas.
-
-To recognise your own inline syntax (file paths, mentions, issue numbers),
-subclass `MarkdownInlineRule`, pass it in `MarkdownParserOptions.inlineRules`,
-and render the resulting `CustomInline` in `customInlineBuilder`.
-
-### Context menu
-
-With no `contextMenuBuilder`, a small built-in menu offers Copy, Copy as
-Markdown and Select all (`MarkdownDefaultContextMenu`; its labels can be
-translated). To show the platform's menu instead, build it in
-`contextMenuBuilder` from the `MarkdownSelectionScopeState` you are given
-(`contextMenuAnchors`, `copySelection()`, `selectAll()`, …).
-
-On desktop, selection also works with the mouse and keyboard: drag,
-double-click for a word, triple-click for a block, Shift+arrows, and the
-platform's copy and select-all shortcuts.
+Built on `package:flutter/widgets.dart` only (no Material or Cupertino import),
+so every colour, style, handle, menu and block can be replaced. Written for and
+battle-tested in [CC Pocket](https://github.com/K9i-0/ccpocket), a coding-agent
+client shipping on iOS, Android, macOS, Linux and Windows.
 
 ## Benchmarks
 
-`flutter_markdown` (and its successor `flutter_markdown_plus`) was designed for
-finished, static documents — not replies that arrive token by token in an AI
-chat or long documents updated on every keystroke. The measurements below show
-how the two designs scale under those incremental workloads; on a finished
-document rendered once (`SelectionArea` + `MarkdownBody` vs `MarkdownView`),
-the difference is modest.
-
-Measured with the reproducible harness in
-[`tool/compare_benchmark/`](tool/compare_benchmark) on the same machine
-(Flutter 3.50.1, `markdown` 7.3.1, `flutter_markdown` 0.7.7+1, `markdown_kit`
-1.0.0, viewport 420×680). Numbers are wall-clock medians in a debug Dart VM —
-useful for relative comparison rather than release-build absolutes.
-
-### Streaming a 6 KB reply (16-char chunks, 383 frames)
+Streaming a 6 KB reply in 16-char chunks (383 frames, debug Dart VM, viewport
+420×680):
 
 | Setup | Total | Frame median | Frame p95 | Frame max | Relative |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -268,8 +65,21 @@ useful for relative comparison rather than release-build absolutes.
 | `SelectionArea` + `flutter_markdown` | 4,392 ms | 11.01 ms | 21.55 ms | 26.79 ms | 4.8× |
 | **`markdown_kit`** (`isStreaming: true`) | **677 ms** | **1.47 ms** | **5.87 ms** | **9.05 ms** | **31.2×** (6.5× vs `SelectionArea`) |
 
-Across the 383 frames, `markdown_kit` built 345 top-level blocks and reused
-9,090 (96.3% reuse).
+Across those 383 frames, `markdown_kit` built 345 top-level blocks and reused
+9,090 (**96.3% reuse**).
+
+<details>
+<summary>More benchmarks (scaling, cold render, live edit) &amp; reproduction steps</summary>
+
+`flutter_markdown` (and its successor `flutter_markdown_plus`) was designed for
+finished, static documents rather than incremental streaming or per-keystroke
+editing; on a finished document rendered once, the difference is modest.
+
+Measured with the reproducible harness in
+[`tool/compare_benchmark/`](tool/compare_benchmark) on the same machine
+(Flutter 3.50.1, `markdown` 7.3.1, `flutter_markdown` 0.7.7+1, `markdown_kit`
+1.0.0, viewport 420×680). Numbers are wall-clock medians in a debug Dart VM —
+useful for relative comparison rather than release-build absolutes.
 
 ### Cost of one streaming token as the reply grows (frame median)
 
@@ -295,56 +105,216 @@ On the live-edit run (15 keystrokes), `markdown_kit` built 15 blocks and reused
 cd tool/compare_benchmark && flutter pub get && flutter test test/benchmark_test.dart
 ```
 
-## Behaviour worth knowing
+</details>
 
-- **Raw HTML is shown as text**, except `<br>`, `<b>`/`<strong>`,
-  `<i>`/`<em>`, `<u>`, `<s>`/`<del>`, `<sub>`, `<sup>`, `<kbd>`, `<a>`,
-  `<img>` and `<details>`/`<summary>`. HTML comments are hidden.
-- **Copy as Markdown** rebuilds Markdown from the parsed document. Fully
-  selected blocks keep their structure; a partly selected first or last block
-  is copied as plain text. Literal characters are not re-escaped, and math is
-  written with `$` delimiters.
-- **A collapsed `<details>`** still belongs to the document: a selection that
-  spans it copies its hidden body too.
-- **While text is streaming**, unfinished syntax is held only on the last
-  line and only within 300 characters of the end; an opener further back is
-  shown as plain text.
-- **When a document is replaced by different text** (not just appended to),
-  the selection is carried over by looking for the same words nearby. If they
-  were removed and occur elsewhere, the selection moves there.
-- **Nesting** deeper than 500 levels is shown as text.
-- **`<sub>` and `<sup>`** rely on the font's OpenType features; with a font
-  that lacks them the text is only made smaller.
+## Quick Start
 
-The parser builds on [`package:markdown`](https://pub.dev/packages/markdown).
-A few inputs make it throw; `markdown_kit` then shows just that part of the
-text unparsed rather than failing. `test/commonmark_spec/baseline.json` lists
-every CommonMark example where the output differs from the specification, and
-why.
+> **Requirements:** Flutter 3.50+ (Dart 3.14) and an `Overlay` ancestor
+> (provided by `MaterialApp`, `CupertinoApp`, or `WidgetsApp` with routes/home).
 
-## How it is tested
+```sh
+flutter pub add markdown_kit
+```
 
-About 1,900 tests cover the parser, streaming, rendering and selection,
-including right-to-left text, large text scales and hostile input. The 652
-examples of the CommonMark specification run in CI: 573 match, and
-`test/commonmark_spec/baseline.json` lists every one that differs and why
-(mostly raw HTML, which is shown as text by design).
+For a single document, `MarkdownView` works on its own and manages its own
+selection:
 
-## Used in
+```dart
+MarkdownView(data: markdownText)
+```
 
-[CC Pocket](https://github.com/K9i-0/ccpocket) is the app this package was
-built for. It runs on iOS, Android, macOS, Linux and Windows, and renders
-every chat message, plan and file preview with it. Its
-[adapter layer](https://github.com/K9i-0/ccpocket/blob/main/apps/mobile/lib/widgets/markdown/ccpocket_markdown.dart)
-is a full-size example of wiring the package into a Material app: theme
-mapping, the platform's selection toolbar, syntax highlighting, tappable file
-paths and image handling.
+### In a streaming chat
 
-## Platforms
+Place one `MarkdownSelectionScope` above the list and one `MarkdownView` per
+reply:
 
-The package has no platform-specific code. Its tests run on Linux in CI, and
-the example app builds and runs on the web (`example/web/`).
+```dart
+final controller = MarkdownSelectionController(
+  // Keep selection inside one message in a chat UI.
+  allowCrossDocumentSelection: false,
+);
 
-## License
+MarkdownSelectionScope(
+  controller: controller,
+  child: ListView.builder(
+    reverse: true,
+    itemCount: messages.length,
+    itemBuilder: (context, index) {
+      final message = messages[messages.length - 1 - index];
+      return MarkdownView(
+        data: message.text,
+        // Only the block still being written is re-parsed and rebuilt.
+        isStreaming: message.isStreaming,
+        // Stable id keeps selection across lazy scrolling and stream finish.
+        documentId: message.id,
+        documentOrder: index,
+        builders: MarkdownBuilders(
+          onLinkTap: (url, title) {
+            // Open the link.
+          },
+        ),
+      );
+    },
+  ),
+)
+```
 
-MIT. One test fixture is licensed differently; see [NOTICE.md](NOTICE.md).
+- Every `MarkdownView`, `SliverMarkdownView` and `SelectablePlainText` under
+  the scope shares selection. Use `SelectablePlainText` for user messages.
+- While `isStreaming` is `true`, incomplete trailing syntax is held back; set
+  `isStreaming: false` once the reply finishes to render the full text.
+- Dispose `controller` when the screen closes. It retains parsed documents so
+  selections can reach messages scrolled out of a lazy list (opt out per view
+  with `keepDocumentOnDispose: false`).
+
+A runnable three-tab demo (**Chat**, **Editor**, **Showcase**) lives in
+[`example/`](example) (`cd example && flutter run -d chrome`; run
+`flutter create .` inside `example/` once for mobile or desktop targets).
+
+## Customization
+
+### Theme
+
+```dart
+MarkdownTheme(
+  data: MarkdownThemeData.dark().copyWith(
+    bodyStyle: const TextStyle(fontSize: 16, height: 1.5),
+  ),
+  child: child,
+)
+```
+
+`MarkdownThemeData` configures every construct (code blocks, inline code,
+quotes, alerts, tables, details, footnotes, math) and compares by value, so an
+unchanged theme triggers no rebuilds.
+
+### Builders & extension points
+
+`MarkdownBuilders` lets you replace individual pieces:
+
+| Builder | Replaces |
+| --- | --- |
+| `codeHighlighter` | Spans of a code block (return spans whose text equals the code). |
+| `codeBlockBuilder` | Frame around a code block (header, copy button). |
+| `inlineCodeBuilder`, `inlineLinkBuilder`, `customInlineBuilder` | Inline spans. |
+| `imageBuilder` | Images (default loads `http(s)` URLs and shows a chip otherwise). |
+| `tableBuilder`, `alertBuilder` | Those block widgets. |
+| `blockLatexBuilder`, `inlineLatexBuilder` | LaTeX math (return `null` to fall back to built-in Unicode text). |
+| `onLinkTap` | Link tap handler (links are not tappable without it). |
+
+- **LaTeX math**: `\(…\)` and `\[…\]` are parsed and rendered as readable
+  Unicode text until you plug in a renderer. See
+  [`example/lib/math.dart`](example/lib/math.dart) for a drop-in
+  [flutter_math_fork](https://pub.dev/packages/flutter_math_fork) integration.
+  `$…$` is opt-in via `MarkdownParserOptions(enableDollarLatex: true)` so prose
+  with prices is not treated as math.
+- **Custom inline syntax**: Subclass `MarkdownInlineRule`, pass it in
+  `MarkdownParserOptions.inlineRules`, and render `CustomInline` via
+  `customInlineBuilder` (e.g. file paths, mentions, issue numbers).
+- **Context menu & desktop**: Without `contextMenuBuilder`, a built-in menu
+  provides Copy, Copy as Markdown and Select all (`MarkdownDefaultContextMenu`,
+  localizable). Supply `contextMenuBuilder` to render the platform toolbar from
+  `MarkdownSelectionScopeState`. Desktop mouse drag, double/triple-click,
+  Shift+arrows and copy/select-all shortcuts work out of the box.
+
+## Long documents & Live editor
+
+- **Long documents (`SliverMarkdownView`)**: Inside a `CustomScrollView`,
+  builds only blocks near the viewport while keeping the entire document
+  selectable (requires a `MarkdownSelectionScope` above the scroll view).
+- **Live-preview editor**: Incremental block parsing, source-range mapping
+  (`blockSourceRanges` / `blockIndexAtSourceOffset`), and per-block wrapping
+  (`blockWrapper`) make it straightforward to keep a preview synced with a text
+  editor.
+
+<p align="center">
+  <img src="doc/editor.png" width="560" alt="Markdown source on the left with its syntax coloured and the caret in a code block; on the right the rendered document scrolled to the same place, with a bar beside that code block.">
+</p>
+
+<details>
+<summary>Editor integration example</summary>
+
+```dart
+// One parser for the editor. Every keystroke is new text, so disable whole-doc caching.
+final parser = GfmMarkdownParser(maxCacheEntries: 0);
+
+final document = parser.parse(controller.text);
+
+MarkdownView(
+  document: document,
+  builders: builders, // keep the same instance across builds
+  blockWrapper: wrapBlock, // (index, block, child) => a widget around child
+)
+```
+
+- Only the edited block is re-parsed and rebuilt; adding or removing a block in
+  the middle preserves state and layout for blocks after it.
+- `document.blockSourceRanges[i]` gives the source span of block `i`, and
+  `document.blockIndexAtSourceOffset(caret)` returns the block at the caret
+  (blocks without a blank line between them share a range).
+- `blockWrapper` wraps each top-level block so you can scroll to it, highlight
+  the active block, or jump back to source on tap.
+
+See [`example/lib/editor.dart`](example/lib/editor.dart)
+(`flutter run -t lib/editor.dart`). On a 24 KB document in profile mode on
+macOS, a keystroke took 9 ms total — 6 ms in Flutter's text field and under
+1 ms in the parser.
+
+</details>
+
+## Notes & Trade-offs
+
+### When to use something else
+
+- **Rendering HTML documents** — Like most Flutter Markdown widgets, layout
+  HTML such as `<div>` and `<span>` is shown as text. Only a curated set of
+  tags emitted by coding agents is mapped (see below). For HTML layout use
+  [flutter_widget_from_html](https://pub.dev/packages/flutter_widget_from_html);
+  for broader tag coverage use
+  [gpt_markdown](https://pub.dev/packages/gpt_markdown).
+- **Zero-config LaTeX typesetting** — No math engine is bundled; copy
+  [`example/lib/math.dart`](example/lib/math.dart) if you want `flutter_math_fork`.
+- **Flutter older than 3.50** — The test suite fails on Flutter 3.47.
+
+<details>
+<summary>Behaviour worth knowing (HTML tags, copy rules, streaming &amp; edge cases)</summary>
+
+- **Supported inline/block HTML tags**: `<br>`, `<b>`/`<strong>`, `<i>`/`<em>`,
+  `<u>`, `<s>`/`<del>`, `<sub>`, `<sup>`, `<kbd>`, `<a>`, `<img>`, and
+  `<details>`/`<summary>`. HTML comments are hidden; all other raw HTML is
+  shown as text.
+- **Copy as Markdown**: Rebuilds Markdown from the parsed AST. Fully selected
+  blocks keep their structure; partly selected first/last blocks copy as plain
+  text. Literal characters are not re-escaped, and math uses `$` delimiters.
+- **Collapsed `<details>`**: Still belongs to the document, so a selection
+  spanning it copies its hidden body as well.
+- **Streaming hold-back window**: Unfinished syntax is held only on the last
+  line and within 300 characters of the end; openers further back render as
+  plain text.
+- **Document replacement**: When text is replaced rather than appended,
+  selection is carried over by matching nearby words; if removed and present
+  elsewhere, selection moves there.
+- **Deep nesting**: Nesting deeper than 500 levels renders as plain text.
+- **`<sub>` / `<sup>`**: Rely on OpenType font features; fonts without them
+  render smaller text only.
+- **Parser resilience**: Built on [`package:markdown`](https://pub.dev/packages/markdown).
+  If an input causes it to throw, `markdown_kit` displays that section unparsed
+  instead of crashing.
+
+</details>
+
+## Quality, Production & License
+
+- **Tested**: ~1,900 tests covering parsing, streaming, rendering, selection,
+  RTL, large text scales and hostile inputs. All 652 CommonMark spec examples
+  run in CI: 573 match, and `test/commonmark_spec/baseline.json` documents
+  every difference and why (mostly raw HTML shown as text by design).
+- **Used in production**: [CC Pocket](https://github.com/K9i-0/ccpocket) renders
+  every chat message, plan and file preview with `markdown_kit`. Its
+  [adapter layer](https://github.com/K9i-0/ccpocket/blob/main/apps/mobile/lib/widgets/markdown/ccpocket_markdown.dart)
+  is a full Material integration reference (theme mapping, platform toolbar,
+  syntax highlighting, tappable file paths, image handling).
+- **Platforms**: Pure Flutter widgets with no platform-specific code; tested on
+  Linux in CI and built for the web (`example/web/`).
+- **License**: MIT. One test fixture is licensed differently; see
+  [NOTICE.md](NOTICE.md).
