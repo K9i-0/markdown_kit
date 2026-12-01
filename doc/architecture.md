@@ -207,8 +207,7 @@ Flutter の `SelectionArea` を使用せず、**カスタム `RenderSelectablePa
 1.0.0 は 2026-11-27 に手元から公開した（pub.dev の自動公開は既存パッケージにしか設定できないため）。1.0.1 以降はタグの push で公開する。
 
 1. `pubspec.yaml` の `version` を上げ、`CHANGELOG.md` に `## <version>` の節を足して main へ push する。`check-pr` が通ることを確認する。
-2. `git tag markdown_kit-v<version>` を main 上のコミットに付けて push する。`.github/workflows/publish.yml` が `tool/validate_release.py`（タグ・pubspec・CHANGELOG の一致と、main に載っていること）→ `check-pr` と同じチェック → OIDC での `flutter pub publish` を実行する。
-3. GitHub のリリースを作る。
+2. `git tag markdown_kit-v<version>` を main 上のコミットに付けて push する。`.github/workflows/publish.yml` が `tool/validate_release.py`（タグ・pubspec・CHANGELOG の一致と、main に載っていること）→ `check-pr` と同じチェック → OIDC での `flutter pub publish` → `CHANGELOG.md` の該当節を使った GitHub Release の自動作成までを実行する。
 
 CI の構成:
 
