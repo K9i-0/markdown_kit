@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.0.2
+
+Performance optimizations for scrolling, streaming, and rendering (no public
+API changes):
+
+- Attach `SelectableParagraph` ancestor `ScrollPosition` listeners lazily only
+  while a tappable span is hovered, eliminating per-frame scroll callbacks
+  across idle and touch-scrolled paragraphs.
+- Cache merged inline code pill `RRect`s and reuse `Paint` instances in
+  `RenderSelectableParagraph` across repaints, invalidating on layout, text,
+  and inline code style changes.
+- Pool `GfmMarkdownParser` instances in a bounded 8-entry LRU cache keyed by
+  `MarkdownParserOptions` so widgets with equivalent custom options share
+  parsed AST and block caches.
+- Skip `ClipRRect` layers when `borderRadius` is `BorderRadius.zero`
+  (including default blockquotes) and use `Clip.hardEdge` on bordered rounded
+  code blocks and tables.
+- Cache per-cell `TextPainter` column width measurements in
+  `MarkdownTableWidget` across rebuilds and incremental streaming rows.
+- Validate syntax-highlighted code spans in a single allocation-free pass
+  without redundant plain-text flattening.
+- Reuse constant/cached shortcut, action, and gesture maps in
+  `MarkdownSelectionScope` and skip idle overlay syncs in `didUpdateWidget`
+  when no selection is active.
+- Optimize `splitMarkdownBlocks`, `sanitizeStreamingTail`, and
+  `GfmMarkdownParser` syntax reuse to avoid per-line substring/RegExp
+  allocations during streaming and live editing (~2.4x faster streaming and
+  live-edit parsing in `tool/benchmark.dart`).
+
 ## 1.0.1
 
 Documentation update (no code changes):
