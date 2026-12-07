@@ -32,9 +32,9 @@ List<String> splitMarkdownBlocks(
 }) {
   if (text.isEmpty) return const [];
 
-  final lines = _splitLinesKeepingNewlines(text);
+  final textLen = text.length;
   final blocks = <String>[];
-  final current = StringBuffer();
+  var chunkStart = 0;
 
   _Fence? fence;
   _BlockMathDelimiter? mathBlock;
@@ -63,54 +63,141 @@ List<String> splitMarkdownBlocks(
   var currentHasContent = false;
   var sawBlankAfterContent = false;
 
-  for (var lineIndex = 0; lineIndex < lines.length; lineIndex++) {
-    final line = lines[lineIndex];
-    final content = _stripLineEnding(line);
+  var lineStart = 0;
+  while (lineStart < textLen) {
+    final (:contentEnd, :lineEnd) = _nextLineSpan(text, lineStart, textLen);
+
+    var firstNonWs = lineStart;
+    var indent = 0;
+    var hasTabInIndent = false;
+    while (firstNonWs < contentEnd) {
+      final unit = text.codeUnitAt(firstNonWs);
+      if (unit == 0x20) {
+        indent++;
+        firstNonWs++;
+      } else if (unit == 0x09) {
+        indent += 4 - (indent % 4);
+        hasTabInIndent = true;
+        firstNonWs++;
+      } else {
+        break;
+      }
+    }
+    final isBlank = _isBlankAfterAsciiWs(text, firstNonWs, contentEnd);
+    final firstUnit = isBlank ? -1 : text.codeUnitAt(firstNonWs);
 
     if (fence != null) {
       // A line outside the list item holding the fence ends the item, and
       // the fence with it, even when that line is itself a fence: it then
       // opens a new one below.
-      if (fence.isEndedByContainer(content)) {
+      if (fence.isEndedByContainer(indent: indent, isBlank: isBlank)) {
         fence = null;
       } else {
-        current.write(line);
-        if (fence.isClosedBy(content)) fence = null;
+        if (!isBlank &&
+            fence.isClosedBySlice(
+              text,
+              firstNonWs: firstNonWs,
+              contentEnd: contentEnd,
+              indent: indent,
+              firstUnit: firstUnit,
+            )) {
+          fence = null;
+        }
+        lineStart = lineEnd;
         continue;
       }
     }
 
     if (mathBlock != null) {
-      current.write(line);
-      if (mathBlock.isClosedBy(content)) mathBlock = null;
+      if (!isBlank &&
+          mathBlock.isClosedBySlice(
+            text,
+            lineStart: lineStart,
+            firstNonWs: firstNonWs,
+            contentEnd: contentEnd,
+            indent: indent,
+            hasTabInIndent: hasTabInIndent,
+            firstUnit: firstUnit,
+          )) {
+        mathBlock = null;
+      }
+      lineStart = lineEnd;
       continue;
     }
 
     if (detailsDepth > 0) {
       // A definition inside `<details>` is visible to the whole document.
       if (!ignoreCrossBlockConstructs &&
-          (_referenceDefinition.hasMatch(content) ||
-              _startsSpanningDefinition(lines, lineIndex))) {
+          !isBlank &&
+          (_matchesReferenceDefinitionSlice(
+                text,
+                lineStart: lineStart,
+                firstNonWs: firstNonWs,
+                contentEnd: contentEnd,
+                firstUnit: firstUnit,
+              ) ||
+              _startsSpanningDefinitionSlice(
+                text,
+                lineStart: lineStart,
+                firstNonWs: firstNonWs,
+                contentEnd: contentEnd,
+                lineEnd: lineEnd,
+                textLen: textLen,
+                firstUnit: firstUnit,
+              ))) {
         return [text];
       }
-      current.write(line);
-      fence = _Fence.tryOpen(content, containerIndent: 0);
-      if (fence == null) {
-        detailsDepth = _updateDetailsDepth(detailsDepth, content);
+      if (!isBlank) {
+        fence = _Fence.tryOpenSlice(
+          text,
+          firstNonWs: firstNonWs,
+          contentEnd: contentEnd,
+          indent: indent,
+          firstUnit: firstUnit,
+          containerIndent: 0,
+        );
+        if (fence == null) {
+          detailsDepth = _updateDetailsDepthSlice(
+            detailsDepth,
+            text,
+            lineStart: lineStart,
+            contentEnd: contentEnd,
+            indent: indent,
+            hasTabInIndent: hasTabInIndent,
+            firstUnit: firstUnit,
+          );
+        }
       }
+      lineStart = lineEnd;
       continue;
     }
 
     // Cross-block definitions and spanning raw HTML blocks disable splitting.
     // Only inspected outside fences, math blocks, and `<details>`.
     if (!ignoreCrossBlockConstructs &&
-        (_hasCrossBlockConstruct(content) ||
-            _startsSpanningDefinition(lines, lineIndex))) {
+        !isBlank &&
+        (_hasCrossBlockConstructSlice(
+              text,
+              lineStart: lineStart,
+              firstNonWs: firstNonWs,
+              contentEnd: contentEnd,
+              indent: indent,
+              hasTabInIndent: hasTabInIndent,
+              firstUnit: firstUnit,
+            ) ||
+            _startsSpanningDefinitionSlice(
+              text,
+              lineStart: lineStart,
+              firstNonWs: firstNonWs,
+              contentEnd: contentEnd,
+              lineEnd: lineEnd,
+              textLen: textLen,
+              firstUnit: firstUnit,
+            ))) {
       return [text];
     }
 
-    if (_isBlank(content)) {
-      current.write(line);
+    if (isBlank) {
       if (currentHasContent) sawBlankAfterContent = true;
       // An item with nothing on its marker line ends at a blank line, so
       // what follows is not inside it however far it is indented.
@@ -119,17 +206,24 @@ List<String> splitMarkdownBlocks(
         emptyItemOpen = false;
       }
       previousLineBlank = true;
+      lineStart = lineEnd;
       continue;
     }
 
     if (sawBlankAfterContent &&
-        _startsNewBlock(
-          content,
+        _startsNewBlockSlice(
+          text,
+          lineStart: lineStart,
+          firstNonWs: firstNonWs,
+          contentEnd: contentEnd,
+          indent: indent,
+          hasTabInIndent: hasTabInIndent,
+          firstUnit: firstUnit,
           currentHasListItem: currentHasListItem,
           listMarker: listMarkerUnsure ? null : listMarker,
         )) {
-      blocks.add(current.toString());
-      current.clear();
+      blocks.add(text.substring(chunkStart, lineStart));
+      chunkStart = lineStart;
       currentHasListItem = false;
       listContentIndent = null;
       listMarker = null;
@@ -139,24 +233,37 @@ List<String> splitMarkdownBlocks(
     sawBlankAfterContent = false;
     currentHasContent = true;
 
-    current.write(line);
-    final itemIndent = _listItemContentIndent(content);
+    final itemIndent = _listItemContentIndentSlice(
+      text,
+      lineStart: lineStart,
+      contentEnd: contentEnd,
+      indent: indent,
+      hasTabInIndent: hasTabInIndent,
+      firstUnit: firstUnit,
+    );
     if (itemIndent != null) {
       currentHasListItem = true;
       listContentIndent = itemIndent;
-    } else if (_endsListItem(content)) {
+    } else if (_endsListItemSlice(
+      text,
+      lineStart: lineStart,
+      firstNonWs: firstNonWs,
+      contentEnd: contentEnd,
+      firstUnit: firstUnit,
+    )) {
       listContentIndent = null;
     }
-    emptyItemOpen = itemIndent != null && _isEmptyListItem(content);
+    emptyItemOpen =
+        itemIndent != null &&
+        _isEmptyListItemSlice(text, lineStart, contentEnd);
 
     // Only lines in or after a list need a look, so text without lists pays
     // nothing for this.
     if (itemIndent != null || listMarker != null) {
-      final lineIndent = _leadingIndent(content);
       if (itemIndent != null) {
-        if (listMarker == null || lineIndent < listMarkerContentIndent) {
+        if (listMarker == null || indent < listMarkerContentIndent) {
           // An item of the outermost list, or the start of another one.
-          final marker = _listMarkerOf(content);
+          final marker = _listMarkerOfSlice(text, firstNonWs);
           if (listMarker != null &&
               marker != listMarker &&
               !previousLineBlank) {
@@ -171,8 +278,22 @@ List<String> splitMarkdownBlocks(
           // Nested in the list if it is still open, a list of its own if not.
           listMarkerUnsure = true;
         }
-      } else if (listMarker != null && lineIndent < listMarkerContentIndent) {
-        if (_isThematicBreak(content) || _closesList.hasMatch(content)) {
+      } else if (listMarker != null && indent < listMarkerContentIndent) {
+        if (_isThematicBreakSlice(
+              text,
+              firstNonWs,
+              contentEnd,
+              indent,
+              hasTabInIndent,
+            ) ||
+            _closesListSlice(
+              text,
+              lineStart: lineStart,
+              contentEnd: contentEnd,
+              indent: indent,
+              hasTabInIndent: hasTabInIndent,
+              firstUnit: firstUnit,
+            )) {
           // A rule, heading or quote outside the item ends the list for sure.
           listMarker = null;
           listMarkerUnsure = false;
@@ -185,24 +306,51 @@ List<String> splitMarkdownBlocks(
     }
     previousLineBlank = false;
 
-    fence = _Fence.tryOpen(content, containerIndent: listContentIndent);
+    fence = _Fence.tryOpenSlice(
+      text,
+      firstNonWs: firstNonWs,
+      contentEnd: contentEnd,
+      indent: indent,
+      firstUnit: firstUnit,
+      containerIndent: listContentIndent,
+    );
     if (fence != null) {
       // A fence that is not inside the list item ends that item.
       if (fence.containerIndent == null) listContentIndent = null;
+      lineStart = lineEnd;
       continue;
     }
 
-    mathBlock = _BlockMathDelimiter.tryOpen(
-      content,
+    mathBlock = _BlockMathDelimiter.tryOpenSlice(
+      text,
+      lineStart: lineStart,
+      contentEnd: contentEnd,
+      indent: indent,
+      hasTabInIndent: hasTabInIndent,
+      firstUnit: firstUnit,
       bracket: bracketMath,
       dollar: dollarMath,
     );
-    if (mathBlock != null) continue;
+    if (mathBlock != null) {
+      lineStart = lineEnd;
+      continue;
+    }
 
-    detailsDepth = _updateDetailsDepth(detailsDepth, content);
+    detailsDepth = _updateDetailsDepthSlice(
+      detailsDepth,
+      text,
+      lineStart: lineStart,
+      contentEnd: contentEnd,
+      indent: indent,
+      hasTabInIndent: hasTabInIndent,
+      firstUnit: firstUnit,
+    );
+    lineStart = lineEnd;
   }
 
-  if (current.isNotEmpty) blocks.add(current.toString());
+  if (chunkStart < textLen) {
+    blocks.add(chunkStart == 0 ? text : text.substring(chunkStart));
+  }
   return blocks;
 }
 
@@ -250,69 +398,154 @@ String sanitizeStreamingTail(
   final trailingStart = lastNewline + 1;
   final trailingLine = text.substring(trailingStart);
 
-  // Scan completed lines (everything before trailingLine) to know whether we
-  // are currently inside an open fenced code block or display math block.
+  // Scan completed lines (everything before trailingLine) directly on [text]
+  // without splitting or slicing lines, to know whether we are currently inside
+  // an open fenced code block or display math block.
   _Fence? openFence;
   _BlockMathDelimiter? openMath;
   int? listContentIndent;
   var emptyItemOpen = false;
-  // The last two complete lines outside fences and math, for spotting a
-  // table whose delimiter row has not arrived yet.
-  String? lastLine;
-  String? lineBeforeLast;
+  // Metadata for the last two complete lines outside fences and math, for
+  // spotting a table whose delimiter row has not arrived yet.
+  var hasLastLine = false;
+  var lastLineIsBlank = true;
+  var lastLineIsPipe = false;
+  var lineBeforeLastIsBlank = true;
   var lastLineStart = 0;
-  var scanned = 0;
 
-  for (final rawLine in _splitLinesKeepingNewlines(
-    text.substring(0, trailingStart),
-  )) {
-    final content = _stripLineEnding(rawLine);
-    final lineStart = scanned;
-    scanned += rawLine.length;
+  var lineStart = 0;
+  while (lineStart < trailingStart) {
+    final (:contentEnd, :lineEnd) = _nextLineSpan(
+      text,
+      lineStart,
+      trailingStart,
+    );
+
+    var firstNonWs = lineStart;
+    var indent = 0;
+    var hasTabInIndent = false;
+    while (firstNonWs < contentEnd) {
+      final unit = text.codeUnitAt(firstNonWs);
+      if (unit == 0x20) {
+        indent++;
+        firstNonWs++;
+      } else if (unit == 0x09) {
+        indent += 4 - (indent % 4);
+        hasTabInIndent = true;
+        firstNonWs++;
+      } else {
+        break;
+      }
+    }
+    final isBlank = _isBlankAfterAsciiWs(text, firstNonWs, contentEnd);
+    final firstUnit = isBlank ? -1 : text.codeUnitAt(firstNonWs);
 
     if (openFence != null) {
-      if (openFence.isEndedByContainer(content)) {
+      if (openFence.isEndedByContainer(indent: indent, isBlank: isBlank)) {
         openFence = null;
       } else {
-        if (openFence.isClosedBy(content)) {
+        if (!isBlank &&
+            openFence.isClosedBySlice(
+              text,
+              firstNonWs: firstNonWs,
+              contentEnd: contentEnd,
+              indent: indent,
+              firstUnit: firstUnit,
+            )) {
           openFence = null;
-          lastLine = lineBeforeLast = null;
+          hasLastLine = false;
+          lastLineIsBlank = true;
+          lastLineIsPipe = false;
+          lineBeforeLastIsBlank = true;
         }
+        lineStart = lineEnd;
         continue;
       }
     }
     if (openMath != null) {
-      if (openMath.isClosedBy(content)) openMath = null;
-      lastLine = lineBeforeLast = null;
+      if (!isBlank &&
+          openMath.isClosedBySlice(
+            text,
+            lineStart: lineStart,
+            firstNonWs: firstNonWs,
+            contentEnd: contentEnd,
+            indent: indent,
+            hasTabInIndent: hasTabInIndent,
+            firstUnit: firstUnit,
+          )) {
+        openMath = null;
+      }
+      hasLastLine = false;
+      lastLineIsBlank = true;
+      lastLineIsPipe = false;
+      lineBeforeLastIsBlank = true;
+      lineStart = lineEnd;
       continue;
     }
-    lineBeforeLast = lastLine;
-    lastLine = content;
+
+    lineBeforeLastIsBlank = !hasLastLine || lastLineIsBlank;
+    hasLastLine = true;
+    lastLineIsBlank = isBlank;
+    lastLineIsPipe =
+        !isBlank && !hasTabInIndent && indent <= 3 && firstUnit == 0x7C;
     lastLineStart = lineStart;
 
-    if (emptyItemOpen && _isBlank(content)) {
-      listContentIndent = null;
-      emptyItemOpen = false;
-    }
-    final itemIndent = _listItemContentIndent(content);
-    if (itemIndent != null) {
-      listContentIndent = itemIndent;
-    } else if (_endsListItem(content)) {
-      listContentIndent = null;
-    }
-    if (!_isBlank(content)) {
-      emptyItemOpen = itemIndent != null && _isEmptyListItem(content);
-    }
-    openFence = _Fence.tryOpen(content, containerIndent: listContentIndent);
-    if (openFence != null) {
-      if (openFence.containerIndent == null) listContentIndent = null;
+    if (isBlank) {
+      if (emptyItemOpen) {
+        listContentIndent = null;
+        emptyItemOpen = false;
+      }
+      lineStart = lineEnd;
       continue;
     }
-    openMath = _BlockMathDelimiter.tryOpen(
-      content,
+
+    final itemIndent = _listItemContentIndentSlice(
+      text,
+      lineStart: lineStart,
+      contentEnd: contentEnd,
+      indent: indent,
+      hasTabInIndent: hasTabInIndent,
+      firstUnit: firstUnit,
+    );
+    if (itemIndent != null) {
+      listContentIndent = itemIndent;
+    } else if (_endsListItemSlice(
+      text,
+      lineStart: lineStart,
+      firstNonWs: firstNonWs,
+      contentEnd: contentEnd,
+      firstUnit: firstUnit,
+    )) {
+      listContentIndent = null;
+    }
+    emptyItemOpen =
+        itemIndent != null &&
+        _isEmptyListItemSlice(text, lineStart, contentEnd);
+
+    openFence = _Fence.tryOpenSlice(
+      text,
+      firstNonWs: firstNonWs,
+      contentEnd: contentEnd,
+      indent: indent,
+      firstUnit: firstUnit,
+      containerIndent: listContentIndent,
+    );
+    if (openFence != null) {
+      if (openFence.containerIndent == null) listContentIndent = null;
+      lineStart = lineEnd;
+      continue;
+    }
+    openMath = _BlockMathDelimiter.tryOpenSlice(
+      text,
+      lineStart: lineStart,
+      contentEnd: contentEnd,
+      indent: indent,
+      hasTabInIndent: hasTabInIndent,
+      firstUnit: firstUnit,
       bracket: bracketMath,
       dollar: dollarMath,
     );
+    lineStart = lineEnd;
   }
 
   if (openFence != null) {
@@ -351,29 +584,32 @@ String sanitizeStreamingTail(
     trailingBackslashes++;
   }
   var end = trailingBackslashes.isOdd ? text.length - 1 : text.length;
+  final trimmedTrailing = end == text.length
+      ? trailingLine
+      : text.substring(trailingStart, end);
 
   // A table only becomes a table once its delimiter row is complete. Until
   // then its header would show as a line of raw pipes.
   final tableStart = _pendingTableStart(
-    trailingLine: text.substring(trailingStart, end),
+    trailingLine: trimmedTrailing,
     trailingStart: trailingStart,
-    lastLine: lastLine,
+    hasLastLine: hasLastLine,
+    lastLineIsBlank: lastLineIsBlank,
+    lastLineIsPipe: lastLineIsPipe,
     lastLineStart: lastLineStart,
-    lineBeforeLast: lineBeforeLast,
+    lineBeforeLastIsBlank: lineBeforeLastIsBlank,
   );
   if (tableStart != null) return text.substring(0, tableStart);
 
   // `> [!NO` is an alert marker in the making; shown now it would be a quote
   // holding the text "[!NO".
-  if (_partialAlertMarker.hasMatch(text.substring(trailingStart, end))) {
+  if (_partialAlertMarker.hasMatch(trimmedTrailing)) {
     return text.substring(0, trailingStart);
   }
 
   // Inline syntax still missing its closing half: `**bold`, `` `code ``,
   // `[label](url`. Hold from the opener so the markers never show raw.
-  final inlineStart = _unfinishedInlineStart(
-    text.substring(trailingStart, end),
-  );
+  final inlineStart = _unfinishedInlineStart(trimmedTrailing);
   if (inlineStart != null) {
     end = trailingStart + inlineStart;
     // Holding may have exposed a backslash as the last character.
@@ -385,7 +621,7 @@ String sanitizeStreamingTail(
     if (backslashes.isOdd) end--;
   }
 
-  return text.substring(0, end);
+  return end == text.length ? text : text.substring(0, end);
 }
 
 final _partialAlertMarker = RegExp(r'^ {0,3}>[ \t]*\[(?:![A-Za-z]*)?$');
@@ -395,19 +631,21 @@ final _partialDelimiterRow = RegExp(r'^[ \t|:\-]*$');
 int? _pendingTableStart({
   required String trailingLine,
   required int trailingStart,
-  required String? lastLine,
+  required bool hasLastLine,
+  required bool lastLineIsBlank,
+  required bool lastLineIsPipe,
   required int lastLineStart,
-  required String? lineBeforeLast,
+  required bool lineBeforeLastIsBlank,
 }) {
-  final previousIsBlank = lastLine == null || _isBlank(lastLine);
+  final previousIsBlank = !hasLastLine || lastLineIsBlank;
   // The header row itself is still being written.
   if (previousIsBlank && _pipeLine.hasMatch(trailingLine)) {
     return trailingStart;
   }
   // The header row is complete and the delimiter row is not.
-  if (lastLine != null &&
-      _pipeLine.hasMatch(lastLine) &&
-      (lineBeforeLast == null || _isBlank(lineBeforeLast)) &&
+  if (hasLastLine &&
+      lastLineIsPipe &&
+      lineBeforeLastIsBlank &&
       _partialDelimiterRow.hasMatch(trailingLine)) {
     return lastLineStart;
   }
@@ -560,11 +798,120 @@ final _bracketMathCloseLine = RegExp(r'\\\][ \t]*$');
 final _partialDollarClose = RegExp(r'^ {0,3}\$$');
 final _partialBracketClose = RegExp(r'^ {0,3}\\$');
 
-/// Whether the list item on [line] has nothing after its marker.
-bool _isEmptyListItem(String line) =>
-    line.length <= 14 && _emptyListItem.hasMatch(line);
+/// Finds the end of the line starting at [start] within `[start, limit)`.
+/// Splits at `\n`, `\r\n` and a lone `\r`, matching the parser's line endings.
+({int contentEnd, int lineEnd}) _nextLineSpan(
+  String text,
+  int start,
+  int limit,
+) {
+  for (var i = start; i < limit; i++) {
+    final unit = text.codeUnitAt(i);
+    if (unit == 0x0A) {
+      return (contentEnd: i, lineEnd: i + 1);
+    }
+    if (unit == 0x0D) {
+      final lineEnd = (i + 1 < limit && text.codeUnitAt(i + 1) == 0x0A)
+          ? i + 2
+          : i + 1;
+      return (contentEnd: i, lineEnd: lineEnd);
+    }
+  }
+  return (contentEnd: limit, lineEnd: limit);
+}
+
+/// Returns whether `text.substring(firstNonWs, contentEnd).trim().isEmpty`,
+/// avoiding substring allocation on the common ASCII fast path.
+bool _isBlankAfterAsciiWs(String text, int firstNonWs, int contentEnd) {
+  if (firstNonWs >= contentEnd) return true;
+  final first = text.codeUnitAt(firstNonWs);
+  if (first > 0x20 && first < 0x7F) return false;
+  return text.substring(firstNonWs, contentEnd).trim().isEmpty;
+}
+
+bool _isReferenceDefinitionStarter(int unit) {
+  return unit == 0x5B /* [ */ ||
+      unit == 0x3E /* > */ ||
+      unit == 0x2D /* - */ ||
+      unit == 0x2A /* * */ ||
+      unit == 0x2B /* + */ ||
+      (unit >= 0x30 && unit <= 0x39);
+}
+
+int _indexOfCharInSlice(String text, int charCode, int start, int end) {
+  for (var i = start; i < end; i++) {
+    if (text.codeUnitAt(i) == charCode) return i;
+  }
+  return -1;
+}
+
+int _indexOfTwoCharsInSlice(
+  String text,
+  int first,
+  int second,
+  int start,
+  int end,
+) {
+  final limit = end - 1;
+  for (var i = start; i < limit; i++) {
+    if (text.codeUnitAt(i) == first && text.codeUnitAt(i + 1) == second) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+bool _matchesReferenceDefinitionSlice(
+  String text, {
+  required int lineStart,
+  required int firstNonWs,
+  required int contentEnd,
+  required int firstUnit,
+}) {
+  if (!_isReferenceDefinitionStarter(firstUnit)) return false;
+  final closeColon = _indexOfTwoCharsInSlice(
+    text,
+    0x5D /* ] */,
+    0x3A /* : */,
+    firstNonWs,
+    contentEnd,
+  );
+  if (closeColon < 0) return false;
+  return _referenceDefinition.hasMatch(text.substring(lineStart, contentEnd));
+}
+
+bool _hasCrossBlockConstructSlice(
+  String text, {
+  required int lineStart,
+  required int firstNonWs,
+  required int contentEnd,
+  required int indent,
+  required bool hasTabInIndent,
+  required int firstUnit,
+}) {
+  if (_matchesReferenceDefinitionSlice(
+    text,
+    lineStart: lineStart,
+    firstNonWs: firstNonWs,
+    contentEnd: contentEnd,
+    firstUnit: firstUnit,
+  )) {
+    return true;
+  }
+  if (!hasTabInIndent && indent <= 3 && firstUnit == 0x3C /* < */ ) {
+    return _spanningHtmlBlock.hasMatch(text.substring(lineStart, contentEnd));
+  }
+  return false;
+}
 
 final _emptyListItem = RegExp(r'^ {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]*$');
+
+/// Whether the list item on `text[lineStart..contentEnd)` has nothing after its
+/// marker.
+bool _isEmptyListItemSlice(String text, int lineStart, int contentEnd) {
+  if (contentEnd - lineStart > 14) return false;
+  return _emptyListItem.hasMatch(text.substring(lineStart, contentEnd));
+}
 
 // A label that is still open at the end of its line, after the same
 // prefixes [_referenceDefinition] allows.
@@ -572,78 +919,143 @@ final _openLabel = RegExp(
   r'^[ \t]*(?:>[ \t]*)*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?\[[^\]]*$',
 );
 
-/// Whether the line at [index] opens a reference definition whose label runs
-/// on to a later line (`[Foo` / `bar]: /url`). A label cannot hold a blank
-/// line, so the search stops at one.
-bool _startsSpanningDefinition(List<String> lines, int index) {
-  final first = lines[index];
-  // Nearly every line is ruled out here, before any pattern is tried.
-  if (!first.contains('[') || first.contains(']')) return false;
-  if (!_openLabel.hasMatch(_stripLineEnding(first))) return false;
-  for (var i = index + 1; i < lines.length; i++) {
-    final line = _stripLineEnding(lines[i]);
-    if (_isBlank(line)) return false;
-    final close = line.indexOf(']');
-    if (close < 0) continue;
-    return close + 1 < line.length && line.codeUnitAt(close + 1) == 0x3A;
+/// Whether the line at `[lineStart, contentEnd)` opens a reference definition
+/// whose label runs on to a later line (`[Foo` / `bar]: /url`). A label cannot
+/// hold a blank line, so the search stops at one.
+bool _startsSpanningDefinitionSlice(
+  String text, {
+  required int lineStart,
+  required int firstNonWs,
+  required int contentEnd,
+  required int lineEnd,
+  required int textLen,
+  required int firstUnit,
+}) {
+  if (!_isReferenceDefinitionStarter(firstUnit)) return false;
+  final open = _indexOfCharInSlice(text, 0x5B /* [ */, firstNonWs, contentEnd);
+  if (open < 0) return false;
+  if (_indexOfCharInSlice(text, 0x5D /* ] */, open + 1, contentEnd) >= 0) {
+    return false;
+  }
+  if (!_openLabel.hasMatch(text.substring(lineStart, contentEnd))) {
+    return false;
+  }
+  var nextStart = lineEnd;
+  while (nextStart < textLen) {
+    final (:contentEnd, :lineEnd) = _nextLineSpan(text, nextStart, textLen);
+    var nextFirst = nextStart;
+    while (nextFirst < contentEnd) {
+      final u = text.codeUnitAt(nextFirst);
+      if (u != 0x20 && u != 0x09) break;
+      nextFirst++;
+    }
+    if (_isBlankAfterAsciiWs(text, nextFirst, contentEnd)) return false;
+    final close = _indexOfCharInSlice(
+      text,
+      0x5D /* ] */,
+      nextFirst,
+      contentEnd,
+    );
+    if (close < 0) {
+      nextStart = lineEnd;
+      continue;
+    }
+    return close + 1 < contentEnd && text.codeUnitAt(close + 1) == 0x3A;
   }
   return false;
 }
 
-bool _hasCrossBlockConstruct(String line) {
-  return _referenceDefinition.hasMatch(line) ||
-      _spanningHtmlBlock.hasMatch(line);
-}
-
-bool _startsNewBlock(
-  String line, {
+bool _startsNewBlockSlice(
+  String text, {
+  required int lineStart,
+  required int firstNonWs,
+  required int contentEnd,
+  required int indent,
+  required bool hasTabInIndent,
+  required int firstUnit,
   required bool currentHasListItem,
   required int? listMarker,
 }) {
   // Indented lines may continue a list item or form an indented code block
   // that merges with the preceding one; keep them with the current block.
-  if (line.startsWith(' ') || line.startsWith('\t')) return false;
+  if (firstNonWs > lineStart) return false;
   // A list item after a blank line continues a (loose) list, unless its
   // marker differs from that list's: `1.` after `-` starts another list.
-  if (currentHasListItem && _isListItem(line)) {
-    return listMarker != null && _listMarkerOf(line) != listMarker;
+  if (currentHasListItem &&
+      _isListItemSlice(
+        text,
+        lineStart: lineStart,
+        firstNonWs: firstNonWs,
+        contentEnd: contentEnd,
+        indent: indent,
+        hasTabInIndent: hasTabInIndent,
+        firstUnit: firstUnit,
+      )) {
+    return listMarker != null &&
+        _listMarkerOfSlice(text, firstNonWs) != listMarker;
   }
   return true;
 }
 
 /// What tells one list from another: the bullet character of a bullet item,
-/// or the delimiter (`.` or `)`) of an ordered one. [line] must be a list
-/// item.
-int _listMarkerOf(String line) {
-  var i = 0;
-  while (line.codeUnitAt(i) == 0x20) {
-    i++;
-  }
+/// or the delimiter (`.` or `)`) of an ordered one. The line must start a list
+/// item at [firstNonWs].
+int _listMarkerOfSlice(String text, int firstNonWs) {
+  var i = firstNonWs;
   // Past the digits of an ordered item to its delimiter.
-  while (line.codeUnitAt(i) >= 0x30 && line.codeUnitAt(i) <= 0x39) {
+  while (text.codeUnitAt(i) >= 0x30 && text.codeUnitAt(i) <= 0x39) {
     i++;
   }
-  return line.codeUnitAt(i);
+  return text.codeUnitAt(i);
+}
+
+bool _isListItemStarter(int unit) {
+  return unit == 0x2D /* - */ ||
+      unit == 0x2A /* * */ ||
+      unit == 0x2B /* + */ ||
+      (unit >= 0x30 && unit <= 0x39);
 }
 
 /// A line such as `* * *` looks like a list item and is a thematic break.
-bool _isListItem(String line) =>
-    _listItem.hasMatch(line) && !_isThematicBreak(line);
-
-/// Whether [line] is three or more `-`, `*` or `_` with nothing but spaces
-/// between them, indented by at most three spaces.
-bool _isThematicBreak(String line) {
-  final length = line.length;
-  var i = 0;
-  while (i < length && i < 4 && line.codeUnitAt(i) == 0x20) {
-    i++;
+bool _isListItemSlice(
+  String text, {
+  required int lineStart,
+  required int firstNonWs,
+  required int contentEnd,
+  required int indent,
+  required bool hasTabInIndent,
+  required int firstUnit,
+}) {
+  if (hasTabInIndent || indent > 3 || !_isListItemStarter(firstUnit)) {
+    return false;
   }
-  if (i > 3 || i >= length) return false;
-  final mark = line.codeUnitAt(i);
+  if (_isThematicBreakSlice(
+    text,
+    firstNonWs,
+    contentEnd,
+    indent,
+    hasTabInIndent,
+  )) {
+    return false;
+  }
+  return _listItem.hasMatch(text.substring(lineStart, contentEnd));
+}
+
+/// Whether `text[firstNonWs..contentEnd)` is three or more `-`, `*` or `_`
+/// with nothing but spaces/tabs between them, indented by at most three spaces.
+bool _isThematicBreakSlice(
+  String text,
+  int firstNonWs,
+  int contentEnd,
+  int indent,
+  bool hasTabInIndent,
+) {
+  if (hasTabInIndent || indent > 3 || firstNonWs >= contentEnd) return false;
+  final mark = text.codeUnitAt(firstNonWs);
   if (mark != 0x2D && mark != 0x2A && mark != 0x5F) return false;
   var marks = 0;
-  for (; i < length; i++) {
-    final unit = line.codeUnitAt(i);
+  for (var i = firstNonWs; i < contentEnd; i++) {
+    final unit = text.codeUnitAt(i);
     if (unit == mark) {
       marks++;
     } else if (unit != 0x20 && unit != 0x09) {
@@ -653,29 +1065,32 @@ bool _isThematicBreak(String line) {
   return marks >= 3;
 }
 
-/// Width of the indentation of [line], with tabs going to the next multiple
-/// of four.
-int _leadingIndent(String line) {
-  var width = 0;
-  for (var i = 0; i < line.length; i++) {
-    final unit = line.codeUnitAt(i);
-    if (unit == 0x20) {
-      width++;
-    } else if (unit == 0x09) {
-      width += 4 - (width % 4);
-    } else {
-      break;
-    }
+/// Column where the content of the list item starting on
+/// `text[lineStart..contentEnd)` begins, or null when it does not start one.
+int? _listItemContentIndentSlice(
+  String text, {
+  required int lineStart,
+  required int contentEnd,
+  required int indent,
+  required bool hasTabInIndent,
+  required int firstUnit,
+}) {
+  if (hasTabInIndent || indent > 3 || !_isListItemStarter(firstUnit)) {
+    return null;
   }
-  return width;
-}
-
-/// Column where the content of the list item starting on [line] begins, or
-/// null when [line] does not start one.
-int? _listItemContentIndent(String line) {
+  final line = text.substring(lineStart, contentEnd);
   final match = _listItemParts.firstMatch(line);
   if (match == null) return null;
-  if (!_isListItem(line)) return null;
+  if (_isThematicBreakSlice(
+    text,
+    lineStart + indent,
+    contentEnd,
+    indent,
+    hasTabInIndent,
+  )) {
+    return null;
+  }
+  if (!_listItem.hasMatch(line)) return null;
   final spaces = match.group(3)?.length ?? 1;
   // Five or more spaces after the marker start an indented code block inside
   // the item, whose content column is one past the marker.
@@ -684,12 +1099,40 @@ int? _listItemContentIndent(String line) {
       (spaces >= 1 && spaces <= 4 ? spaces : 1);
 }
 
-/// Whether an unindented [line] starts a block that cannot be part of a list
+/// Whether an unindented line starts a block that cannot be part of a list
 /// item (a quote, heading, rule or raw HTML). A plain text line does not
 /// count: it may be a lazy continuation of the item's paragraph.
-bool _endsListItem(String line) => _nonItemBlockStart.hasMatch(line);
+bool _endsListItemSlice(
+  String text, {
+  required int lineStart,
+  required int firstNonWs,
+  required int contentEnd,
+  required int firstUnit,
+}) {
+  if (firstNonWs > lineStart) return false;
+  if (firstUnit != 0x3E /* > */ &&
+      firstUnit != 0x23 /* # */ &&
+      firstUnit != 0x3C /* < */ &&
+      firstUnit != 0x2D /* - */ &&
+      firstUnit != 0x2A /* * */ &&
+      firstUnit != 0x5F /* _ */ ) {
+    return false;
+  }
+  return _nonItemBlockStart.hasMatch(text.substring(lineStart, contentEnd));
+}
 
-bool _isBlank(String line) => line.trim().isEmpty;
+bool _closesListSlice(
+  String text, {
+  required int lineStart,
+  required int contentEnd,
+  required int indent,
+  required bool hasTabInIndent,
+  required int firstUnit,
+}) {
+  if (hasTabInIndent || indent > 3) return false;
+  if (firstUnit != 0x3E /* > */ && firstUnit != 0x23 /* # */ ) return false;
+  return _closesList.hasMatch(text.substring(lineStart, contentEnd));
+}
 
 bool _isPartialOpeningFenceLine(String line, {required int? containerIndent}) {
   final indent = _indentWidth(_leadingWhitespace(line));
@@ -723,10 +1166,27 @@ String _leadingWhitespace(String line) {
   return line.substring(0, end);
 }
 
-int _updateDetailsDepth(int depth, String line) {
-  if (depth == 0 && !_detailsBlockOpenLine.hasMatch(line)) {
-    return 0;
+int _updateDetailsDepthSlice(
+  int depth,
+  String text, {
+  required int lineStart,
+  required int contentEnd,
+  required int indent,
+  required bool hasTabInIndent,
+  required int firstUnit,
+}) {
+  if (depth == 0) {
+    if (hasTabInIndent || indent > 3 || firstUnit != 0x3C /* < */ ) {
+      return 0;
+    }
+    final line = text.substring(lineStart, contentEnd);
+    if (!_detailsBlockOpenLine.hasMatch(line)) return 0;
+    final opens = _detailsOpenTag.allMatches(line).length;
+    final closes = _detailsCloseTag.allMatches(line).length;
+    final next = opens - closes;
+    return next < 0 ? 0 : next;
   }
+  final line = text.substring(lineStart, contentEnd);
   final lower = line.toLowerCase();
   if (!lower.contains('<details') && !lower.contains('</details')) {
     return depth;
@@ -737,37 +1197,10 @@ int _updateDetailsDepth(int depth, String line) {
   return next < 0 ? 0 : next;
 }
 
-String _stripLineEnding(String line) {
-  var end = line.length;
-  if (end > 0 && line.codeUnitAt(end - 1) == 0x0A) end--;
-  if (end > 0 && line.codeUnitAt(end - 1) == 0x0D) end--;
-  return line.substring(0, end);
-}
-
-/// Splits at `\n`, `\r\n` and a lone `\r`, which the parser also treats as
-/// a line ending.
-List<String> _splitLinesKeepingNewlines(String text) {
-  final lines = <String>[];
-  var start = 0;
-  for (var i = 0; i < text.length; i++) {
-    final unit = text.codeUnitAt(i);
-    if (unit == 0x0A) {
-      lines.add(text.substring(start, i + 1));
-      start = i + 1;
-    } else if (unit == 0x0D) {
-      if (i + 1 < text.length && text.codeUnitAt(i + 1) == 0x0A) i++;
-      lines.add(text.substring(start, i + 1));
-      start = i + 1;
-    }
-  }
-  if (start < text.length) lines.add(text.substring(start));
-  return lines;
-}
-
 class _Fence {
-  const _Fence(this.char, this.length, this.indent, {this.containerIndent});
+  const _Fence(this.charCode, this.length, this.indent, {this.containerIndent});
 
-  final String char;
+  final int charCode;
   final int length;
   final int indent;
 
@@ -780,41 +1213,68 @@ class _Fence {
   /// four or more make an indented code line whose backticks are just text.
   /// A fence indented at least to the content column of the open list item
   /// ([containerIndent]) belongs to that item, however deep that is.
-  static _Fence? tryOpen(String line, {required int? containerIndent}) {
-    final match = _fenceOpen.firstMatch(line);
-    if (match == null) return null;
-    final fenceIndent = _indentWidth(match.group(1)!);
-    final inContainer =
-        containerIndent != null && fenceIndent >= containerIndent;
-    if (!inContainer && fenceIndent > 3) return null;
-    final marker = match.group(2)!;
-    final info = match.group(3)!;
+  static _Fence? tryOpenSlice(
+    String text, {
+    required int firstNonWs,
+    required int contentEnd,
+    required int indent,
+    required int firstUnit,
+    required int? containerIndent,
+  }) {
+    if (firstUnit != 0x60 /* ` */ && firstUnit != 0x7E /* ~ */ ) return null;
+    final inContainer = containerIndent != null && indent >= containerIndent;
+    if (!inContainer && indent > 3) return null;
+    var run = 1;
+    while (firstNonWs + run < contentEnd &&
+        text.codeUnitAt(firstNonWs + run) == firstUnit) {
+      run++;
+    }
+    if (run < 3) return null;
     // Backtick fences may not have backticks in the info string.
-    if (marker.startsWith('`') && info.contains('`')) return null;
+    if (firstUnit == 0x60) {
+      for (var i = firstNonWs + run; i < contentEnd; i++) {
+        if (text.codeUnitAt(i) == 0x60) return null;
+      }
+    }
     return _Fence(
-      marker[0],
-      marker.length,
-      fenceIndent,
+      firstUnit,
+      run,
+      indent,
       containerIndent: inContainer ? containerIndent : null,
     );
   }
 
-  /// Whether [line] leaves the list item this fence was opened in. A fence is
+  /// Whether a line leaves the list item this fence was opened in. A fence is
   /// closed by the end of its container even without a closing fence line.
-  bool isEndedByContainer(String line) {
+  bool isEndedByContainer({required int indent, required bool isBlank}) {
     final container = containerIndent;
-    if (container == null || container == 0 || _isBlank(line)) return false;
-    return _indentWidth(_leadingWhitespace(line)) < container;
+    if (container == null || container == 0 || isBlank) return false;
+    return indent < container;
   }
 
-  bool isClosedBy(String line) {
-    final match = _fenceOpen.firstMatch(line);
-    if (match == null) return false;
-    final marker = match.group(2)!;
-    if (marker[0] != char || marker.length < length) return false;
-    if (match.group(3)!.trim().isNotEmpty) return false;
-    final maxIndent = indent > 3 ? indent : 3;
-    return _indentWidth(match.group(1)!) <= maxIndent;
+  bool isClosedBySlice(
+    String text, {
+    required int firstNonWs,
+    required int contentEnd,
+    required int indent,
+    required int firstUnit,
+  }) {
+    if (firstUnit != charCode) return false;
+    final maxIndent = this.indent > 3 ? this.indent : 3;
+    if (indent > maxIndent) return false;
+    var run = 1;
+    while (firstNonWs + run < contentEnd &&
+        text.codeUnitAt(firstNonWs + run) == charCode) {
+      run++;
+    }
+    if (run < length) return false;
+    for (var i = firstNonWs + run; i < contentEnd; i++) {
+      final u = text.codeUnitAt(i);
+      if (u != 0x20 && u != 0x09) {
+        return _isBlankAfterAsciiWs(text, i, contentEnd);
+      }
+    }
+    return true;
   }
 
   /// Whether [line] is a partial closing fence run (`1 .. length - 1` matching
@@ -831,9 +1291,8 @@ class _Fence {
     final maxIndent = indent > 3 ? indent : 3;
     if (_indentWidth(line.substring(0, i)) > maxIndent) return false;
 
-    final expected = char.codeUnitAt(0);
     var runLength = 0;
-    while (i < line.length && line.codeUnitAt(i) == expected) {
+    while (i < line.length && line.codeUnitAt(i) == charCode) {
       runLength++;
       i++;
     }
@@ -849,27 +1308,62 @@ class _BlockMathDelimiter {
 
   final _BlockMathKind kind;
 
-  static _BlockMathDelimiter? tryOpen(
-    String line, {
+  static _BlockMathDelimiter? tryOpenSlice(
+    String text, {
+    required int lineStart,
+    required int contentEnd,
+    required int indent,
+    required bool hasTabInIndent,
+    required int firstUnit,
     required bool bracket,
     required bool dollar,
   }) {
-    if (dollar && _dollarMathOnlyLine.hasMatch(line)) {
-      return const _BlockMathDelimiter(_BlockMathKind.dollar);
+    if (hasTabInIndent || indent > 3) return null;
+    if (dollar && firstUnit == 0x24 /* $ */ ) {
+      if (_dollarMathOnlyLine.hasMatch(text.substring(lineStart, contentEnd))) {
+        return const _BlockMathDelimiter(_BlockMathKind.dollar);
+      }
     }
-    if (bracket &&
-        _bracketMathOnlyOpen.hasMatch(line) &&
-        !_bracketMathSingleLine.hasMatch(line)) {
-      return const _BlockMathDelimiter(_BlockMathKind.bracket);
+    if (bracket && firstUnit == 0x5C /* \ */ ) {
+      final line = text.substring(lineStart, contentEnd);
+      if (_bracketMathOnlyOpen.hasMatch(line) &&
+          !_bracketMathSingleLine.hasMatch(line)) {
+        return const _BlockMathDelimiter(_BlockMathKind.bracket);
+      }
     }
     return null;
   }
 
-  bool isClosedBy(String line) {
-    return switch (kind) {
-      _BlockMathKind.dollar => _dollarMathOnlyLine.hasMatch(line),
-      _BlockMathKind.bracket => _bracketMathCloseLine.hasMatch(line),
-    };
+  bool isClosedBySlice(
+    String text, {
+    required int lineStart,
+    required int firstNonWs,
+    required int contentEnd,
+    required int indent,
+    required bool hasTabInIndent,
+    required int firstUnit,
+  }) {
+    switch (kind) {
+      case _BlockMathKind.dollar:
+        if (hasTabInIndent || indent > 3 || firstUnit != 0x24 /* $ */ ) {
+          return false;
+        }
+        return _dollarMathOnlyLine.hasMatch(
+          text.substring(lineStart, contentEnd),
+        );
+      case _BlockMathKind.bracket:
+        final closeBracket = _indexOfTwoCharsInSlice(
+          text,
+          0x5C /* \ */,
+          0x5D /* ] */,
+          firstNonWs,
+          contentEnd,
+        );
+        if (closeBracket < 0) return false;
+        return _bracketMathCloseLine.hasMatch(
+          text.substring(lineStart, contentEnd),
+        );
+    }
   }
 
   bool isPartialClosingRun(String line) {

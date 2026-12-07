@@ -361,7 +361,10 @@ class MarkdownSelectionScopeState extends State<MarkdownSelectionScope>
 
     if (!widget.enabled && oldWidget.enabled) {
       clearSelection();
-    } else {
+    } else if (controller.hasSelection ||
+        oldWidget.controller != widget.controller ||
+        _isDraggingHandle ||
+        _handleOverlay.toolbarVisible) {
       _scheduleOverlaySync();
     }
   }
@@ -1310,157 +1313,259 @@ class MarkdownSelectionScopeState extends State<MarkdownSelectionScope>
   // Keyboard shortcuts & actions
   // ---------------------------------------------------------------------------
 
-  Map<ShortcutActivator, Intent> _buildShortcuts() {
-    final isApple =
-        defaultTargetPlatform == TargetPlatform.macOS ||
-        defaultTargetPlatform == TargetPlatform.iOS;
-    return <ShortcutActivator, Intent>{
-      SingleActivator(
-        LogicalKeyboardKey.keyC,
-        meta: isApple,
-        control: !isApple,
-      ): CopySelectionTextIntent.copy,
-      SingleActivator(
-        LogicalKeyboardKey.keyA,
-        meta: isApple,
-        control: !isApple,
-      ): const SelectAllTextIntent(
-        SelectionChangedCause.keyboard,
-      ),
-      const SingleActivator(LogicalKeyboardKey.escape): const DismissIntent(),
-      const SingleActivator(
-        LogicalKeyboardKey.arrowRight,
-        shift: true,
-      ): const ExtendSelectionByCharacterIntent(
-        forward: true,
-        collapseSelection: false,
-      ),
-      const SingleActivator(
-        LogicalKeyboardKey.arrowLeft,
-        shift: true,
-      ): const ExtendSelectionByCharacterIntent(
-        forward: false,
-        collapseSelection: false,
-      ),
-      SingleActivator(
-        LogicalKeyboardKey.arrowRight,
-        shift: true,
-        alt: isApple,
-        control: !isApple,
-      ): const ExtendSelectionToNextWordBoundaryIntent(
-        forward: true,
-        collapseSelection: false,
-      ),
-      SingleActivator(
-        LogicalKeyboardKey.arrowLeft,
-        shift: true,
-        alt: isApple,
-        control: !isApple,
-      ): const ExtendSelectionToNextWordBoundaryIntent(
-        forward: false,
-        collapseSelection: false,
-      ),
-      const SingleActivator(
-        LogicalKeyboardKey.arrowDown,
-        shift: true,
-      ): const ExtendSelectionVerticallyToAdjacentLineIntent(
-        forward: true,
-        collapseSelection: false,
-      ),
-      const SingleActivator(
-        LogicalKeyboardKey.arrowUp,
-        shift: true,
-      ): const ExtendSelectionVerticallyToAdjacentLineIntent(
-        forward: false,
-        collapseSelection: false,
-      ),
-      if (isApple) ...<ShortcutActivator, Intent>{
-        const SingleActivator(
+  static const Map<ShortcutActivator, Intent> _kAppleShortcuts =
+      <ShortcutActivator, Intent>{
+        SingleActivator(LogicalKeyboardKey.keyC, meta: true):
+            CopySelectionTextIntent.copy,
+        SingleActivator(LogicalKeyboardKey.keyA, meta: true):
+            SelectAllTextIntent(SelectionChangedCause.keyboard),
+        SingleActivator(LogicalKeyboardKey.escape): DismissIntent(),
+        SingleActivator(
+          LogicalKeyboardKey.arrowRight,
+          shift: true,
+        ): ExtendSelectionByCharacterIntent(
+          forward: true,
+          collapseSelection: false,
+        ),
+        SingleActivator(
+          LogicalKeyboardKey.arrowLeft,
+          shift: true,
+        ): ExtendSelectionByCharacterIntent(
+          forward: false,
+          collapseSelection: false,
+        ),
+        SingleActivator(
+          LogicalKeyboardKey.arrowRight,
+          shift: true,
+          alt: true,
+        ): ExtendSelectionToNextWordBoundaryIntent(
+          forward: true,
+          collapseSelection: false,
+        ),
+        SingleActivator(
+          LogicalKeyboardKey.arrowLeft,
+          shift: true,
+          alt: true,
+        ): ExtendSelectionToNextWordBoundaryIntent(
+          forward: false,
+          collapseSelection: false,
+        ),
+        SingleActivator(
+          LogicalKeyboardKey.arrowDown,
+          shift: true,
+        ): ExtendSelectionVerticallyToAdjacentLineIntent(
+          forward: true,
+          collapseSelection: false,
+        ),
+        SingleActivator(
+          LogicalKeyboardKey.arrowUp,
+          shift: true,
+        ): ExtendSelectionVerticallyToAdjacentLineIntent(
+          forward: false,
+          collapseSelection: false,
+        ),
+        SingleActivator(
           LogicalKeyboardKey.arrowRight,
           shift: true,
           meta: true,
-        ): const ExtendSelectionToLineBreakIntent(
+        ): ExtendSelectionToLineBreakIntent(
           forward: true,
           collapseSelection: false,
         ),
-        const SingleActivator(
+        SingleActivator(
           LogicalKeyboardKey.arrowLeft,
           shift: true,
           meta: true,
-        ): const ExtendSelectionToLineBreakIntent(
+        ): ExtendSelectionToLineBreakIntent(
           forward: false,
           collapseSelection: false,
         ),
-        const SingleActivator(
+        SingleActivator(
           LogicalKeyboardKey.arrowDown,
           shift: true,
           meta: true,
-        ): const ExtendSelectionToDocumentBoundaryIntent(
+        ): ExtendSelectionToDocumentBoundaryIntent(
           forward: true,
           collapseSelection: false,
         ),
-        const SingleActivator(
+        SingleActivator(
           LogicalKeyboardKey.arrowUp,
           shift: true,
           meta: true,
-        ): const ExtendSelectionToDocumentBoundaryIntent(
+        ): ExtendSelectionToDocumentBoundaryIntent(
           forward: false,
           collapseSelection: false,
         ),
-      } else ...<ShortcutActivator, Intent>{
-        const SingleActivator(
-          LogicalKeyboardKey.end,
+      };
+
+  static const Map<ShortcutActivator, Intent> _kNonAppleShortcuts =
+      <ShortcutActivator, Intent>{
+        SingleActivator(LogicalKeyboardKey.keyC, control: true):
+            CopySelectionTextIntent.copy,
+        SingleActivator(LogicalKeyboardKey.keyA, control: true):
+            SelectAllTextIntent(SelectionChangedCause.keyboard),
+        SingleActivator(LogicalKeyboardKey.escape): DismissIntent(),
+        SingleActivator(
+          LogicalKeyboardKey.arrowRight,
           shift: true,
-        ): const ExtendSelectionToLineBreakIntent(
+        ): ExtendSelectionByCharacterIntent(
           forward: true,
           collapseSelection: false,
         ),
-        const SingleActivator(
-          LogicalKeyboardKey.home,
+        SingleActivator(
+          LogicalKeyboardKey.arrowLeft,
           shift: true,
-        ): const ExtendSelectionToLineBreakIntent(
+        ): ExtendSelectionByCharacterIntent(
           forward: false,
           collapseSelection: false,
         ),
-        const SingleActivator(
-          LogicalKeyboardKey.end,
+        SingleActivator(
+          LogicalKeyboardKey.arrowRight,
           shift: true,
           control: true,
-        ): const ExtendSelectionToDocumentBoundaryIntent(
+        ): ExtendSelectionToNextWordBoundaryIntent(
           forward: true,
           collapseSelection: false,
         ),
-        const SingleActivator(
-          LogicalKeyboardKey.home,
+        SingleActivator(
+          LogicalKeyboardKey.arrowLeft,
           shift: true,
           control: true,
-        ): const ExtendSelectionToDocumentBoundaryIntent(
+        ): ExtendSelectionToNextWordBoundaryIntent(
           forward: false,
           collapseSelection: false,
         ),
-      },
-    };
+        SingleActivator(
+          LogicalKeyboardKey.arrowDown,
+          shift: true,
+        ): ExtendSelectionVerticallyToAdjacentLineIntent(
+          forward: true,
+          collapseSelection: false,
+        ),
+        SingleActivator(
+          LogicalKeyboardKey.arrowUp,
+          shift: true,
+        ): ExtendSelectionVerticallyToAdjacentLineIntent(
+          forward: false,
+          collapseSelection: false,
+        ),
+        SingleActivator(
+          LogicalKeyboardKey.end,
+          shift: true,
+        ): ExtendSelectionToLineBreakIntent(
+          forward: true,
+          collapseSelection: false,
+        ),
+        SingleActivator(
+          LogicalKeyboardKey.home,
+          shift: true,
+        ): ExtendSelectionToLineBreakIntent(
+          forward: false,
+          collapseSelection: false,
+        ),
+        SingleActivator(
+          LogicalKeyboardKey.end,
+          shift: true,
+          control: true,
+        ): ExtendSelectionToDocumentBoundaryIntent(
+          forward: true,
+          collapseSelection: false,
+        ),
+        SingleActivator(
+          LogicalKeyboardKey.home,
+          shift: true,
+          control: true,
+        ): ExtendSelectionToDocumentBoundaryIntent(
+          forward: false,
+          collapseSelection: false,
+        ),
+      };
+
+  Map<ShortcutActivator, Intent> _shortcutsForPlatform() {
+    final isApple =
+        defaultTargetPlatform == TargetPlatform.macOS ||
+        defaultTargetPlatform == TargetPlatform.iOS;
+    return isApple ? _kAppleShortcuts : _kNonAppleShortcuts;
   }
 
-  Map<Type, Action<Intent>> _buildActions() {
-    return <Type, Action<Intent>>{
-      CopySelectionTextIntent: _GuardedCallbackAction<CopySelectionTextIntent>(
-        isEnabledCallback: () => widget.enabled && controller.hasSelection,
-        onInvokeCallback: (_) {
-          unawaited(copySelection());
-          return null;
-        },
-      ),
-      SelectAllTextIntent: _GuardedCallbackAction<SelectAllTextIntent>(
-        isEnabledCallback: () =>
-            widget.enabled &&
-            (controller.hasDocuments || controller.mountedSurfaces.isNotEmpty),
-        onInvokeCallback: (_) {
-          selectAll();
-          return null;
-        },
-      ),
-      if (widget.enabled && controller.hasSelection)
+  late final Map<Type, Action<Intent>> _baseActions = <Type, Action<Intent>>{
+    CopySelectionTextIntent: _GuardedCallbackAction<CopySelectionTextIntent>(
+      isEnabledCallback: () => widget.enabled && controller.hasSelection,
+      onInvokeCallback: (_) {
+        unawaited(copySelection());
+        return null;
+      },
+    ),
+    SelectAllTextIntent: _GuardedCallbackAction<SelectAllTextIntent>(
+      isEnabledCallback: () =>
+          widget.enabled &&
+          (controller.hasDocuments || controller.mountedSurfaces.isNotEmpty),
+      onInvokeCallback: (_) {
+        selectAll();
+        return null;
+      },
+    ),
+    ExtendSelectionByCharacterIntent:
+        _GuardedCallbackAction<ExtendSelectionByCharacterIntent>(
+          isEnabledCallback: () =>
+              widget.enabled && controller.selection != null,
+          onInvokeCallback: (intent) {
+            controller.extendByCharacter(forward: intent.forward);
+            return null;
+          },
+        ),
+    ExtendSelectionToNextWordBoundaryIntent:
+        _GuardedCallbackAction<ExtendSelectionToNextWordBoundaryIntent>(
+          isEnabledCallback: () =>
+              widget.enabled && controller.selection != null,
+          onInvokeCallback: (intent) {
+            controller.extendByWord(forward: intent.forward);
+            return null;
+          },
+        ),
+    ExtendSelectionToNextWordBoundaryOrCaretLocationIntent:
+        _GuardedCallbackAction<
+          ExtendSelectionToNextWordBoundaryOrCaretLocationIntent
+        >(
+          isEnabledCallback: () =>
+              widget.enabled && controller.selection != null,
+          onInvokeCallback: (intent) {
+            controller.extendByWord(forward: intent.forward);
+            return null;
+          },
+        ),
+    ExtendSelectionToLineBreakIntent:
+        _GuardedCallbackAction<ExtendSelectionToLineBreakIntent>(
+          isEnabledCallback: () =>
+              widget.enabled && controller.selection != null,
+          onInvokeCallback: (intent) {
+            controller.extendToLineBreak(forward: intent.forward);
+            return null;
+          },
+        ),
+    ExtendSelectionVerticallyToAdjacentLineIntent:
+        _GuardedCallbackAction<ExtendSelectionVerticallyToAdjacentLineIntent>(
+          isEnabledCallback: () =>
+              widget.enabled && controller.selection != null,
+          onInvokeCallback: (intent) {
+            controller.extendToAdjacentLine(forward: intent.forward);
+            return null;
+          },
+        ),
+    ExtendSelectionToDocumentBoundaryIntent:
+        _GuardedCallbackAction<ExtendSelectionToDocumentBoundaryIntent>(
+          isEnabledCallback: () =>
+              widget.enabled && controller.selection != null,
+          onInvokeCallback: (intent) {
+            controller.extendToDocumentBoundary(forward: intent.forward);
+            return null;
+          },
+        ),
+  };
+
+  late final Map<Type, Action<Intent>> _actionsWithDismiss =
+      <Type, Action<Intent>>{
+        ..._baseActions,
         DismissIntent: _GuardedCallbackAction<DismissIntent>(
           isEnabledCallback: () => widget.enabled && controller.hasSelection,
           onInvokeCallback: (_) {
@@ -1468,90 +1573,66 @@ class MarkdownSelectionScopeState extends State<MarkdownSelectionScope>
             return null;
           },
         ),
-      ExtendSelectionByCharacterIntent:
-          _GuardedCallbackAction<ExtendSelectionByCharacterIntent>(
-            isEnabledCallback: () =>
-                widget.enabled && controller.selection != null,
-            onInvokeCallback: (intent) {
-              controller.extendByCharacter(forward: intent.forward);
-              return null;
-            },
-          ),
-      ExtendSelectionToNextWordBoundaryIntent:
-          _GuardedCallbackAction<ExtendSelectionToNextWordBoundaryIntent>(
-            isEnabledCallback: () =>
-                widget.enabled && controller.selection != null,
-            onInvokeCallback: (intent) {
-              controller.extendByWord(forward: intent.forward);
-              return null;
-            },
-          ),
-      ExtendSelectionToNextWordBoundaryOrCaretLocationIntent:
-          _GuardedCallbackAction<
-            ExtendSelectionToNextWordBoundaryOrCaretLocationIntent
-          >(
-            isEnabledCallback: () =>
-                widget.enabled && controller.selection != null,
-            onInvokeCallback: (intent) {
-              controller.extendByWord(forward: intent.forward);
-              return null;
-            },
-          ),
-      ExtendSelectionToLineBreakIntent:
-          _GuardedCallbackAction<ExtendSelectionToLineBreakIntent>(
-            isEnabledCallback: () =>
-                widget.enabled && controller.selection != null,
-            onInvokeCallback: (intent) {
-              controller.extendToLineBreak(forward: intent.forward);
-              return null;
-            },
-          ),
-      ExtendSelectionVerticallyToAdjacentLineIntent:
-          _GuardedCallbackAction<ExtendSelectionVerticallyToAdjacentLineIntent>(
-            isEnabledCallback: () =>
-                widget.enabled && controller.selection != null,
-            onInvokeCallback: (intent) {
-              controller.extendToAdjacentLine(forward: intent.forward);
-              return null;
-            },
-          ),
-      ExtendSelectionToDocumentBoundaryIntent:
-          _GuardedCallbackAction<ExtendSelectionToDocumentBoundaryIntent>(
-            isEnabledCallback: () =>
-                widget.enabled && controller.selection != null,
-            onInvokeCallback: (intent) {
-              controller.extendToDocumentBoundary(forward: intent.forward);
-              return null;
-            },
-          ),
-    };
+      };
+
+  Map<Type, Action<Intent>> _actionsForState() {
+    return (widget.enabled && controller.hasSelection)
+        ? _actionsWithDismiss
+        : _baseActions;
   }
 
-  Map<Type, GestureRecognizerFactory> _buildGestures() {
-    if (!widget.enabled) {
-      return const <Type, GestureRecognizerFactory>{};
-    }
-
-    return <Type, GestureRecognizerFactory>{
-      // Touch: selection starts ONLY on long-press (zero scroll competition).
-      LongPressGestureRecognizer:
-          GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
-            () => LongPressGestureRecognizer(
-              debugOwner: this,
-              supportedDevices: _kTouchPointerDevices,
-            ),
-            (LongPressGestureRecognizer instance) {
-              instance
-                ..onLongPressStart = _onLongPressStart
-                ..onLongPressMoveUpdate = _onLongPressMoveUpdate
-                ..onLongPressEnd = _onLongPressEnd
-                ..onLongPressCancel = _onLongPressCancel;
-            },
+  late final Map<Type, GestureRecognizerFactory>
+  _gesturesWithoutSelection = <Type, GestureRecognizerFactory>{
+    // Touch: selection starts ONLY on long-press (zero scroll competition).
+    LongPressGestureRecognizer:
+        GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
+          () => LongPressGestureRecognizer(
+            debugOwner: this,
+            supportedDevices: _kTouchPointerDevices,
           ),
-      // Touch: tap outside clears selection (or toggles toolbar on iOS).
-      // Only registered while a selection is active so idle touches never
-      // enter a parent TapGestureRecognizer into the gesture arena.
-      if (controller.hasSelection)
+          (LongPressGestureRecognizer instance) {
+            instance
+              ..onLongPressStart = _onLongPressStart
+              ..onLongPressMoveUpdate = _onLongPressMoveUpdate
+              ..onLongPressEnd = _onLongPressEnd
+              ..onLongPressCancel = _onLongPressCancel;
+          },
+        ),
+    // Desktop: mouse click-drag, double-click word, triple-click block, Shift-click.
+    TapAndPanGestureRecognizer:
+        GestureRecognizerFactoryWithHandlers<TapAndPanGestureRecognizer>(
+          () => TapAndPanGestureRecognizer(
+            debugOwner: this,
+            supportedDevices: _kDesktopPointerDevices,
+          ),
+          (TapAndPanGestureRecognizer instance) {
+            instance
+              ..onTapDown = _onDesktopTapDown
+              ..onDragStart = _onDesktopDragStart
+              ..onDragUpdate = _onDesktopDragUpdate
+              ..onDragEnd = _onDesktopDragEnd
+              ..onCancel = _onDesktopCancel;
+          },
+        ),
+    // Desktop: secondary (right-click) context menu without competing with primary tap.
+    _DesktopSecondaryTapRecognizer:
+        GestureRecognizerFactoryWithHandlers<_DesktopSecondaryTapRecognizer>(
+          () => _DesktopSecondaryTapRecognizer(
+            debugOwner: this,
+            supportedDevices: _kDesktopPointerDevices,
+          ),
+          (_DesktopSecondaryTapRecognizer instance) {
+            instance.onSecondaryTapUp = _onDesktopSecondaryTapUp;
+          },
+        ),
+  };
+
+  late final Map<Type, GestureRecognizerFactory> _gesturesWithSelection =
+      <Type, GestureRecognizerFactory>{
+        ..._gesturesWithoutSelection,
+        // Touch: tap outside clears selection (or toggles toolbar on iOS).
+        // Only registered while a selection is active so idle touches never
+        // enter a parent TapGestureRecognizer into the gesture arena.
         _TouchSelectionTapRecognizer:
             GestureRecognizerFactoryWithHandlers<_TouchSelectionTapRecognizer>(
               () => _TouchSelectionTapRecognizer(
@@ -1562,34 +1643,15 @@ class MarkdownSelectionScopeState extends State<MarkdownSelectionScope>
                 instance.onTapUp = _onTouchTapUp;
               },
             ),
-      // Desktop: mouse click-drag, double-click word, triple-click block, Shift-click.
-      TapAndPanGestureRecognizer:
-          GestureRecognizerFactoryWithHandlers<TapAndPanGestureRecognizer>(
-            () => TapAndPanGestureRecognizer(
-              debugOwner: this,
-              supportedDevices: _kDesktopPointerDevices,
-            ),
-            (TapAndPanGestureRecognizer instance) {
-              instance
-                ..onTapDown = _onDesktopTapDown
-                ..onDragStart = _onDesktopDragStart
-                ..onDragUpdate = _onDesktopDragUpdate
-                ..onDragEnd = _onDesktopDragEnd
-                ..onCancel = _onDesktopCancel;
-            },
-          ),
-      // Desktop: secondary (right-click) context menu without competing with primary tap.
-      _DesktopSecondaryTapRecognizer:
-          GestureRecognizerFactoryWithHandlers<_DesktopSecondaryTapRecognizer>(
-            () => _DesktopSecondaryTapRecognizer(
-              debugOwner: this,
-              supportedDevices: _kDesktopPointerDevices,
-            ),
-            (_DesktopSecondaryTapRecognizer instance) {
-              instance.onSecondaryTapUp = _onDesktopSecondaryTapUp;
-            },
-          ),
-    };
+      };
+
+  Map<Type, GestureRecognizerFactory> _gesturesForState() {
+    if (!widget.enabled) {
+      return const <Type, GestureRecognizerFactory>{};
+    }
+    return controller.hasSelection
+        ? _gesturesWithSelection
+        : _gesturesWithoutSelection;
   }
 
   @override
@@ -1598,16 +1660,16 @@ class MarkdownSelectionScopeState extends State<MarkdownSelectionScope>
       controller: controller,
       scopeState: this,
       child: Shortcuts(
-        shortcuts: _buildShortcuts(),
+        shortcuts: _shortcutsForPlatform(),
         child: Actions(
-          actions: _buildActions(),
+          actions: _actionsForState(),
           child: Focus(
             focusNode: _focusNode,
             child: NotificationListener<ScrollNotification>(
               onNotification: _onScrollNotification,
               child: RawGestureDetector(
                 behavior: HitTestBehavior.translucent,
-                gestures: _buildGestures(),
+                gestures: _gesturesForState(),
                 child: widget.child,
               ),
             ),

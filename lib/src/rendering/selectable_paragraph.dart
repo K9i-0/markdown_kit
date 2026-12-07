@@ -750,7 +750,9 @@ class _SelectableParagraphState extends State<SelectableParagraph> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _attachScrollPositions();
+    if (_scrollPositions.isNotEmpty) {
+      _attachScrollPositions();
+    }
   }
 
   @override
@@ -801,6 +803,13 @@ class _SelectableParagraphState extends State<SelectableParagraph> {
     final renderObject = _renderParagraph;
     if (renderObject == null) return;
     final hoveredCursor = renderObject.updateHoverAtLocal(event.localPosition);
+    if (renderObject.hoveredSpanIndex != null) {
+      if (_scrollPositions.isEmpty) {
+        _attachScrollPositions();
+      }
+    } else if (_scrollPositions.isNotEmpty) {
+      _detachScrollPositions();
+    }
     final nextCursor = hoveredCursor ?? _defaultCursor;
     if (nextCursor != _cursor) {
       setState(() {
@@ -814,6 +823,7 @@ class _SelectableParagraphState extends State<SelectableParagraph> {
   }
 
   void _clearHover() {
+    _detachScrollPositions();
     _renderParagraph?.clearHover();
     final nextCursor = _defaultCursor;
     if (nextCursor != _cursor && mounted) {
@@ -824,6 +834,7 @@ class _SelectableParagraphState extends State<SelectableParagraph> {
   }
 
   void _handleRenderObjectHoverCleared() {
+    _detachScrollPositions();
     final nextCursor = _defaultCursor;
     if (nextCursor == _cursor) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1057,6 +1068,12 @@ class RenderSelectableParagraph extends RenderParagraph
 
   final List<_CodeRange> _codeRanges = [];
   final List<_TappableRange> _tappableRanges = [];
+  List<_CachedCodePill> _cachedInlineCodePills = const [];
+  bool _inlineCodePillsDirty = true;
+  int _inlineCodePillBuildCount = 0;
+  final Paint _codeBgPaint = Paint()..style = PaintingStyle.fill;
+  final Paint _codeBorderPaint = Paint()..style = PaintingStyle.stroke;
+  final Paint _selectionPaint = Paint()..style = PaintingStyle.fill;
   int? _hoveredSpanIndex;
   BoxConstraints? _lastLayoutConstraints;
 
@@ -1083,6 +1100,11 @@ class RenderSelectableParagraph extends RenderParagraph
   @visibleForTesting
   int get tappableRangeCount => _tappableRanges.length;
 
+  /// Number of times inline code pill geometry was recomputed for this render
+  /// object. Used by tests to verify repeated paints reuse cached `RRect`s.
+  @visibleForTesting
+  int get inlineCodePillBuildCount => _inlineCodePillBuildCount;
+
   /// Color of the selection highlight.
   Color get highlightColor => _highlightColor;
   set highlightColor(Color value) {
@@ -1101,6 +1123,7 @@ class RenderSelectableParagraph extends RenderParagraph
     if (_inlineCodeStyle == value) return;
     _inlineCodeStyle = value;
     if (_codeRanges.isNotEmpty) {
+      _inlineCodePillsDirty = true;
       markNeedsPaint();
     }
   }
@@ -1195,6 +1218,9 @@ class RenderSelectableParagraph extends RenderParagraph
       _hoveredSpanIndex = null;
       onHoverCleared?.call();
     }
+    if (_codeRanges.isNotEmpty || _cachedInlineCodePills.isNotEmpty) {
+      _inlineCodePillsDirty = true;
+    }
     super.text = _baseText;
     if (mappingChanged) {
       markNeedsPaint();
@@ -1282,6 +1308,12 @@ class RenderSelectableParagraph extends RenderParagraph
     }
     _lastLayoutConstraints = constraints;
     super.performLayout();
+    if (_codeRanges.isNotEmpty) {
+      _inlineCodePillsDirty = true;
+    } else {
+      _cachedInlineCodePills = const [];
+      _inlineCodePillsDirty = false;
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -1515,9 +1547,21 @@ class RenderSelectableParagraph extends RenderParagraph
     }
   }
 
-  void _paintInlineCodePills(Canvas canvas, Offset offset) {
+  void _rebuildInlineCodePills() {
+    _inlineCodePillsDirty = false;
+    if (!hasSize || _codeRanges.isEmpty) {
+      _cachedInlineCodePills = const [];
+      return;
+    }
+
+    _inlineCodePillBuildCount++;
+    final pills = <_CachedCodePill>[];
     for (final range in _codeRanges) {
       final style = range.codeStyle ?? _inlineCodeStyle;
+      final hasBg = style.backgroundColor.a > 0;
+      final hasBorder = style.borderColor != null && style.borderWidth > 0;
+      if (!hasBg && !hasBorder) continue;
+
       final boxes = getBoxesForSelection(
         TextSelection(baseOffset: range.start, extentOffset: range.end),
         boxHeightStyle: ui.BoxHeightStyle.tight,
@@ -1534,22 +1578,39 @@ class RenderSelectableParagraph extends RenderParagraph
           rawRect.top - style.padding.top,
           rawRect.right + style.padding.right,
           rawRect.bottom + style.padding.bottom,
-        ).shift(offset);
+        );
+        pills.add(
+          _CachedCodePill(
+            rrect: RRect.fromRectAndRadius(padded, radius),
+            backgroundColor: style.backgroundColor,
+            borderColor: style.borderColor,
+            borderWidth: style.borderWidth,
+          ),
+        );
+      }
+    }
+    _cachedInlineCodePills = pills.isEmpty ? const [] : pills;
+  }
 
-        final rrect = RRect.fromRectAndRadius(padded, radius);
-        if (style.backgroundColor.a > 0) {
-          final bgPaint = Paint()
-            ..color = style.backgroundColor
-            ..style = PaintingStyle.fill;
-          canvas.drawRRect(rrect, bgPaint);
-        }
-        if (style.borderColor != null && style.borderWidth > 0) {
-          final borderPaint = Paint()
-            ..color = style.borderColor!
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = style.borderWidth;
-          canvas.drawRRect(rrect, borderPaint);
-        }
+  void _paintInlineCodePills(Canvas canvas, Offset offset) {
+    if (_inlineCodePillsDirty) {
+      _rebuildInlineCodePills();
+    }
+    final pills = _cachedInlineCodePills;
+    if (pills.isEmpty) return;
+
+    final hasOffset = offset != Offset.zero;
+    for (final pill in pills) {
+      final rrect = hasOffset ? pill.rrect.shift(offset) : pill.rrect;
+      if (pill.backgroundColor.a > 0) {
+        _codeBgPaint.color = pill.backgroundColor;
+        canvas.drawRRect(rrect, _codeBgPaint);
+      }
+      if (pill.borderColor != null && pill.borderWidth > 0) {
+        _codeBorderPaint
+          ..color = pill.borderColor!
+          ..strokeWidth = pill.borderWidth;
+        canvas.drawRRect(rrect, _codeBorderPaint);
       }
     }
   }
@@ -1589,14 +1650,12 @@ class RenderSelectableParagraph extends RenderParagraph
     final boxes = boxesForLocalRange(range.start, range.end);
     if (boxes.isEmpty) return;
 
-    final paint = Paint()
-      ..color = _highlightColor
-      ..style = PaintingStyle.fill;
+    _selectionPaint.color = _highlightColor;
 
     for (final box in boxes) {
       final rect = box.toRect().shift(offset);
       if (rect.width > 0 && rect.height > 0) {
-        canvas.drawRect(rect, paint);
+        canvas.drawRect(rect, _selectionPaint);
       }
     }
   }
@@ -1845,6 +1904,20 @@ class _CodeRange {
   final int start;
   final int end;
   final MarkdownInlineCodeStyle? codeStyle;
+}
+
+class _CachedCodePill {
+  const _CachedCodePill({
+    required this.rrect,
+    required this.backgroundColor,
+    required this.borderColor,
+    required this.borderWidth,
+  });
+
+  final RRect rrect;
+  final Color backgroundColor;
+  final Color? borderColor;
+  final double borderWidth;
 }
 
 class _TappableRange {

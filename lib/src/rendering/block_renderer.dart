@@ -224,19 +224,14 @@ class MarkdownBlockRenderer extends StatelessWidget {
       codeStyle.textStyle,
     );
     // Offsets are counted in the code itself, so spans that add, drop or
-    // replace characters cannot be used.
+    // replace characters (or insert placeholders) cannot be used.
     if (highlighted != null &&
-        TextSpan(children: highlighted)
-                .toPlainText(includeSemanticsLabels: false) ==
-            codeBlock.code) {
+        _highlightedSpansMatchCode(highlighted, codeBlock.code)) {
       codeSpan = TextSpan(style: codeStyle.textStyle, children: highlighted);
     } else {
       codeSpan = TextSpan(text: codeBlock.code, style: codeStyle.textStyle);
     }
-
-    final mappingBuilder = TextOffsetMappingBuilder()
-      ..addBuiltSpan(canonicalText: codeBlock.code, span: codeSpan);
-    final mapping = mappingBuilder.build();
+    final mapping = TextOffsetMapping.identity(codeBlock.code.length);
 
     // Code reads left to right whatever the direction of the prose around it.
     final codeContent = Directionality(
@@ -264,6 +259,37 @@ class MarkdownBlockRenderer extends StatelessWidget {
     final language = codeBlock.language;
     final hasHeader = language != null && language.isNotEmpty;
 
+    final Widget inner = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (hasHeader)
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: codeStyle.headerBackgroundColor,
+              border: codeStyle.borderWidth > 0
+                  ? Border(
+                      bottom: BorderSide(
+                        color: codeStyle.borderColor,
+                        width: codeStyle.borderWidth,
+                      ),
+                    )
+                  : null,
+            ),
+            child: Padding(
+              padding: codeStyle.headerPadding,
+              child: Text(language, style: codeStyle.headerStyle),
+            ),
+          ),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: codeStyle.padding,
+          child: codeContent,
+        ),
+      ],
+    );
+
+    final needsRadiusClip = codeStyle.borderRadius != BorderRadius.zero;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: codeStyle.backgroundColor,
@@ -275,38 +301,15 @@ class MarkdownBlockRenderer extends StatelessWidget {
             : null,
         borderRadius: codeStyle.borderRadius,
       ),
-      child: ClipRRect(
-        borderRadius: codeStyle.borderRadius,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (hasHeader)
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: codeStyle.headerBackgroundColor,
-                  border: codeStyle.borderWidth > 0
-                      ? Border(
-                          bottom: BorderSide(
-                            color: codeStyle.borderColor,
-                            width: codeStyle.borderWidth,
-                          ),
-                        )
-                      : null,
-                ),
-                child: Padding(
-                  padding: codeStyle.headerPadding,
-                  child: Text(language, style: codeStyle.headerStyle),
-                ),
-              ),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: codeStyle.padding,
-              child: codeContent,
-            ),
-          ],
-        ),
-      ),
+      child: needsRadiusClip
+          ? ClipRRect(
+              borderRadius: codeStyle.borderRadius,
+              clipBehavior: codeStyle.borderWidth > 0
+                  ? Clip.hardEdge
+                  : Clip.antiAlias,
+              child: inner,
+            )
+          : inner,
     );
   }
 
@@ -331,30 +334,31 @@ class MarkdownBlockRenderer extends StatelessWidget {
       spacing: effectiveTheme.blockSpacing * 0.75,
     );
 
-    return ClipRRect(
-      borderRadius: quoteStyle.borderRadius,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: quoteStyle.backgroundColor,
-          border: BorderDirectional(
-            start: BorderSide(
-              color: quoteStyle.barColor,
-              width: quoteStyle.barWidth,
-            ),
+    final Widget decorated = DecoratedBox(
+      decoration: BoxDecoration(
+        color: quoteStyle.backgroundColor,
+        border: BorderDirectional(
+          start: BorderSide(
+            color: quoteStyle.barColor,
+            width: quoteStyle.barWidth,
           ),
         ),
-        child: Padding(
-          // The wider inset belongs beside the bar, on the start side.
-          padding: Directionality.of(context) == TextDirection.rtl
-              ? quoteStyle.padding.flipped.copyWith(
-                  top: quoteStyle.padding.top,
-                  bottom: quoteStyle.padding.bottom,
-                )
-              : quoteStyle.padding,
-          child: body,
-        ),
+      ),
+      child: Padding(
+        // The wider inset belongs beside the bar, on the start side.
+        padding: Directionality.of(context) == TextDirection.rtl
+            ? quoteStyle.padding.flipped.copyWith(
+                top: quoteStyle.padding.top,
+                bottom: quoteStyle.padding.bottom,
+              )
+            : quoteStyle.padding,
+        child: body,
       ),
     );
+    if (quoteStyle.borderRadius == BorderRadius.zero) {
+      return decorated;
+    }
+    return ClipRRect(borderRadius: quoteStyle.borderRadius, child: decorated);
   }
 
   Widget _buildAlert(
@@ -385,61 +389,62 @@ class MarkdownBlockRenderer extends StatelessWidget {
 
     final title = _alertKindTitle(alert.kind);
 
-    return ClipRRect(
-      borderRadius: alertStyle.borderRadius,
+    final Widget decorated = DecoratedBox(
+      decoration: BoxDecoration(
+        color: alertStyle.backgroundColor,
+        borderRadius: alertStyle.borderRadius,
+        border: alertStyle.borderWidth > 0
+            ? Border.all(
+                color: alertStyle.borderColor,
+                width: alertStyle.borderWidth,
+              )
+            : null,
+      ),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: alertStyle.backgroundColor,
-          borderRadius: alertStyle.borderRadius,
-          border: alertStyle.borderWidth > 0
-              ? Border.all(
-                  color: alertStyle.borderColor,
-                  width: alertStyle.borderWidth,
-                )
-              : null,
-        ),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            border: BorderDirectional(
-              start: BorderSide(
-                color: alertStyle.accentColor,
-                width: alertStyle.barWidth,
-              ),
+          border: BorderDirectional(
+            start: BorderSide(
+              color: alertStyle.accentColor,
+              width: alertStyle.barWidth,
             ),
           ),
-          child: Padding(
-            padding: alertStyle.padding,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Non-selectable decorative header matching GitHub alert labels.
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    CustomPaint(
-                      size: const Size.square(14.0),
-                      painter: _AlertGlyphPainter(
-                        kind: alert.kind,
-                        color: alertStyle.accentColor,
-                      ),
+        ),
+        child: Padding(
+          padding: alertStyle.padding,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Non-selectable decorative header matching GitHub alert labels.
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CustomPaint(
+                    size: const Size.square(14.0),
+                    painter: _AlertGlyphPainter(
+                      kind: alert.kind,
+                      color: alertStyle.accentColor,
                     ),
-                    const SizedBox(width: 6.0),
-                    // Flexible so a large text scale wraps the title
-                    // instead of overflowing the row.
-                    Flexible(child: Text(title, style: alertStyle.titleStyle)),
-                  ],
-                ),
-                if (alert.children.isNotEmpty) ...[
-                  const SizedBox(height: 6.0),
-                  body,
+                  ),
+                  const SizedBox(width: 6.0),
+                  // Flexible so a large text scale wraps the title
+                  // instead of overflowing the row.
+                  Flexible(child: Text(title, style: alertStyle.titleStyle)),
                 ],
+              ),
+              if (alert.children.isNotEmpty) ...[
+                const SizedBox(height: 6.0),
+                body,
               ],
-            ),
+            ],
           ),
         ),
       ),
     );
+    if (alertStyle.borderRadius == BorderRadius.zero) {
+      return decorated;
+    }
+    return ClipRRect(borderRadius: alertStyle.borderRadius, child: decorated);
   }
 
   Widget _buildList(
@@ -1379,4 +1384,33 @@ class _AlertGlyphPainter extends CustomPainter {
   bool shouldRepaint(_AlertGlyphPainter oldDelegate) {
     return oldDelegate.kind != kind || oldDelegate.color != color;
   }
+}
+
+/// Returns whether [spans] consists solely of [TextSpan]s whose concatenated
+/// text matches [code] byte-for-byte, without allocating a flattened string.
+bool _highlightedSpansMatchCode(List<InlineSpan> spans, String code) {
+  var cursor = 0;
+  bool visit(InlineSpan span) {
+    if (span is! TextSpan) return false;
+    final text = span.text;
+    if (text != null && text.isNotEmpty) {
+      final end = cursor + text.length;
+      if (end > code.length || !code.startsWith(text, cursor)) {
+        return false;
+      }
+      cursor = end;
+    }
+    final children = span.children;
+    if (children != null) {
+      for (final child in children) {
+        if (!visit(child)) return false;
+      }
+    }
+    return true;
+  }
+
+  for (final span in spans) {
+    if (!visit(span)) return false;
+  }
+  return cursor == code.length;
 }

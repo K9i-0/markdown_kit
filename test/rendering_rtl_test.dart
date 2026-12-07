@@ -175,12 +175,21 @@ RenderMarkdownListItem _item(WidgetTester tester, String containing) {
   fail('The item painted no marker.');
 }
 
-/// Insets of the paragraph containing [text] inside its nearest [ClipRRect]
-/// ancestor (the quote / alert frame).
+/// Insets of the paragraph containing [text] inside its nearest quote / alert
+/// frame [DecoratedBox] (the box carrying the one-sided accent bar).
 ({double left, double right}) _frameInsets(WidgetTester tester, String text) {
   final frame = tester.renderObject<RenderBox>(
     find
-        .ancestor(of: _paraFinder(text), matching: find.byType(ClipRRect))
+        .ancestor(
+          of: _paraFinder(text),
+          matching: find.byWidgetPredicate((w) {
+            if (w is! DecoratedBox) return false;
+            final decoration = w.decoration;
+            if (decoration is! BoxDecoration) return false;
+            final border = decoration.border;
+            return border is BoxBorder && !border.isUniform;
+          }),
+        )
         .first,
   );
   final frameRect = _globalRect(frame);

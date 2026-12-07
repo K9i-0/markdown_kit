@@ -306,34 +306,36 @@ class GfmMarkdownParser implements MarkdownParser {
     ]);
   }
 
+  late final List<md.BlockSyntax> _blockSyntaxes =
+      List<md.BlockSyntax>.unmodifiable(<md.BlockSyntax>[
+        const _TrackingFencedCodeBlockSyntax(),
+        if (options.enableHtml) const _HtmlDetailsBlockSyntax(),
+        if (options.enableLatex)
+          _BlockLatexSyntax(enableDollar: options.enableDollarLatex),
+        if (options.enableFootnotes) const _FootnoteDefinitionBlockSyntax(),
+      ]);
+
+  late final List<md.InlineSyntax> _inlineSyntaxes =
+      List<md.InlineSyntax>.unmodifiable(<md.InlineSyntax>[
+        if (options.enableHtml) ...[
+          _HtmlBreakInlineSyntax(),
+          _HtmlImageInlineSyntax(),
+          _HtmlOpenTagInlineSyntax(),
+          _HtmlCloseTagInlineSyntax(),
+        ],
+        if (options.enableLatex) ...[
+          _InlineParenLatexSyntax(),
+          if (options.enableDollarLatex) _InlineDoubleDollarLatexSyntax(),
+          if (options.enableDollarLatex) _InlineDollarLatexSyntax(),
+        ],
+        if (options.enableFootnotes) _FootnoteReferenceInlineSyntax(),
+      ]);
+
   md.Document _createMdDocument() {
-    final blockSyntaxes = <md.BlockSyntax>[
-      const _TrackingFencedCodeBlockSyntax(),
-      if (options.enableHtml) const _HtmlDetailsBlockSyntax(),
-      if (options.enableLatex)
-        _BlockLatexSyntax(enableDollar: options.enableDollarLatex),
-      if (options.enableFootnotes) const _FootnoteDefinitionBlockSyntax(),
-    ];
-
-    final inlineSyntaxes = <md.InlineSyntax>[
-      if (options.enableHtml) ...[
-        _HtmlBreakInlineSyntax(),
-        _HtmlImageInlineSyntax(),
-        _HtmlOpenTagInlineSyntax(),
-        _HtmlCloseTagInlineSyntax(),
-      ],
-      if (options.enableLatex) ...[
-        _InlineParenLatexSyntax(),
-        if (options.enableDollarLatex) _InlineDoubleDollarLatexSyntax(),
-        if (options.enableDollarLatex) _InlineDollarLatexSyntax(),
-      ],
-      if (options.enableFootnotes) _FootnoteReferenceInlineSyntax(),
-    ];
-
     return md.Document(
       extensionSet: md.ExtensionSet.gitHubFlavored,
-      blockSyntaxes: blockSyntaxes,
-      inlineSyntaxes: inlineSyntaxes,
+      blockSyntaxes: _blockSyntaxes,
+      inlineSyntaxes: _inlineSyntaxes,
       encodeHtml: false,
     );
   }

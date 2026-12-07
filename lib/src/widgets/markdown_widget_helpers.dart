@@ -16,8 +16,17 @@ String generateMarkdownDocumentId() => 'mk_doc_${++_nextAutoDocumentId}';
 /// custom `parserOptions`, preserving cross-widget LRU AST cache hits.
 final GfmMarkdownParser sharedDefaultMarkdownParser = GfmMarkdownParser();
 
+/// Bounded LRU pool of [GfmMarkdownParser] instances keyed by custom
+/// [MarkdownParserOptions], so widgets passing equivalent custom options
+/// without an explicit `parser` share parsed AST and block caches.
+final BoundedLruCache<MarkdownParserOptions, GfmMarkdownParser>
+sharedCustomMarkdownParsers =
+    BoundedLruCache<MarkdownParserOptions, GfmMarkdownParser>(maxEntries: 8);
+
 /// Resolves an effective [MarkdownParser] from explicit [parser] and
-/// [options], reusing [cachedCustomParser] when [options] are unchanged.
+/// [options], reusing pooled parsers for equivalent [options] or
+/// [cachedCustomParser] when an active widget's options were evicted from the
+/// shared pool.
 ({MarkdownParser parser, GfmMarkdownParser? customParser})
 resolveMarkdownParser({
   required MarkdownParser? parser,
@@ -30,10 +39,16 @@ resolveMarkdownParser({
   if (options == const MarkdownParserOptions()) {
     return (parser: sharedDefaultMarkdownParser, customParser: null);
   }
+  final pooled = sharedCustomMarkdownParsers.get(options);
+  if (pooled != null) {
+    return (parser: pooled, customParser: pooled);
+  }
   if (cachedCustomParser != null && cachedCustomParser.options == options) {
+    sharedCustomMarkdownParsers.put(options, cachedCustomParser);
     return (parser: cachedCustomParser, customParser: cachedCustomParser);
   }
   final created = GfmMarkdownParser(options: options);
+  sharedCustomMarkdownParsers.put(options, created);
   return (parser: created, customParser: created);
 }
 
