@@ -6,7 +6,7 @@ Design decisions, compatibility policy, the release procedure and known limits a
 
 ## Setup and verification
 
-Use Flutter 3.50.2 from `.mise.toml`. The published floor is Flutter 3.50.0 / Dart 3.14; lower it only after the tests pass on that version.
+Use Flutter 3.50.3 from `.mise.toml`. The published floor is Flutter 3.50.0 / Dart 3.14; lower it only after the tests pass on that version.
 
 ```sh
 flutter pub get
