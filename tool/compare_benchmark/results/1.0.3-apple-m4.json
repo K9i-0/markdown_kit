@@ -1,0 +1,418 @@
+{
+  "date": "2026-12-12",
+  "environment": {
+    "cpu": "Apple M4",
+    "os": "macOS 27.2.1",
+    "flutter": "3.50.3",
+    "dart": "3.14.3",
+    "mode": "debug",
+    "markdown": "7.4.0",
+    "flutter_markdown": "0.7.7+1",
+    "markdown_kit": "1.0.3",
+    "revision": "51adc089937bcc35140e3cb39d08d63b3c148168",
+    "viewport": {
+      "width": 420,
+      "height": 600
+    }
+  },
+  "harness": "tool/compare_benchmark/test/benchmark_test.dart",
+  "aggregation": "Median of each metric over five separate flutter test runs. Ratios use unrounded median times.",
+  "runs": [
+    {
+      "workload_1_streaming_6kb": {
+        "chars": 6120,
+        "frames": 383,
+        "flutter_markdown_selectable": {
+          "total_ms": 21929.11,
+          "frame_median_ms": 53.24,
+          "frame_p95_ms": 104.31,
+          "frame_max_ms": 347.35
+        },
+        "flutter_markdown_selection_area": {
+          "total_ms": 4566.34,
+          "frame_median_ms": 12.6,
+          "frame_p95_ms": 21.59,
+          "frame_max_ms": 38.2
+        },
+        "markdown_kit": {
+          "total_ms": 654.71,
+          "frame_median_ms": 1.37,
+          "frame_p95_ms": 5.87,
+          "frame_max_ms": 7.44,
+          "blocks_built": 345,
+          "blocks_reused": 9090
+        }
+      },
+      "workload_2_streaming_scaling": {
+        "3_sections_2.2kb": {
+          "chars": 2295,
+          "flutter_markdown_selectable_median_ms": 37.24,
+          "flutter_markdown_selection_area_median_ms": 7.76,
+          "markdown_kit_median_ms": 1.14
+        },
+        "8_sections_6.0kb": {
+          "chars": 6120,
+          "flutter_markdown_selectable_median_ms": 99.06,
+          "flutter_markdown_selection_area_median_ms": 18.61,
+          "markdown_kit_median_ms": 2.01
+        },
+        "16_sections_12.0kb": {
+          "chars": 12264,
+          "flutter_markdown_selectable_median_ms": 199.99,
+          "flutter_markdown_selection_area_median_ms": 36.66,
+          "markdown_kit_median_ms": 3.42
+        },
+        "32_sections_24.0kb": {
+          "chars": 24568,
+          "flutter_markdown_selectable_median_ms": 456.02,
+          "flutter_markdown_selection_area_median_ms": 80.51,
+          "markdown_kit_median_ms": 7.62
+        }
+      },
+      "workload_3_cold_initial_render_24kb": {
+        "chars": 24568,
+        "flutter_markdown_selectable_ms": 692.75,
+        "flutter_markdown_selection_area_ms": 93.84,
+        "markdown_kit_view_ms": 70.74,
+        "markdown_kit_sliver_view_ms": 14.48
+      },
+      "workload_4_mid_doc_edit_24kb": {
+        "chars": 24528,
+        "flutter_markdown_selection_area_per_key_median_ms": 103.84,
+        "markdown_kit_per_key_median_ms": 8.77,
+        "markdown_kit_blocks_built_15keys": 15,
+        "markdown_kit_blocks_reused_15keys": 2880
+      }
+    },
+    {
+      "workload_1_streaming_6kb": {
+        "chars": 6120,
+        "frames": 383,
+        "flutter_markdown_selectable": {
+          "total_ms": 22473.73,
+          "frame_median_ms": 51.34,
+          "frame_p95_ms": 111.05,
+          "frame_max_ms": 508.14
+        },
+        "flutter_markdown_selection_area": {
+          "total_ms": 4678.29,
+          "frame_median_ms": 12.29,
+          "frame_p95_ms": 22.05,
+          "frame_max_ms": 33.09
+        },
+        "markdown_kit": {
+          "total_ms": 752.68,
+          "frame_median_ms": 1.53,
+          "frame_p95_ms": 6.06,
+          "frame_max_ms": 13.5,
+          "blocks_built": 345,
+          "blocks_reused": 9090
+        }
+      },
+      "workload_2_streaming_scaling": {
+        "3_sections_2.2kb": {
+          "chars": 2295,
+          "flutter_markdown_selectable_median_ms": 37.87,
+          "flutter_markdown_selection_area_median_ms": 6.89,
+          "markdown_kit_median_ms": 0.97
+        },
+        "8_sections_6.0kb": {
+          "chars": 6120,
+          "flutter_markdown_selectable_median_ms": 100.03,
+          "flutter_markdown_selection_area_median_ms": 20.07,
+          "markdown_kit_median_ms": 2.04
+        },
+        "16_sections_12.0kb": {
+          "chars": 12264,
+          "flutter_markdown_selectable_median_ms": 184.92,
+          "flutter_markdown_selection_area_median_ms": 41.05,
+          "markdown_kit_median_ms": 2.59
+        },
+        "32_sections_24.0kb": {
+          "chars": 24568,
+          "flutter_markdown_selectable_median_ms": 437.16,
+          "flutter_markdown_selection_area_median_ms": 83.72,
+          "markdown_kit_median_ms": 9.53
+        }
+      },
+      "workload_3_cold_initial_render_24kb": {
+        "chars": 24568,
+        "flutter_markdown_selectable_ms": 1206.88,
+        "flutter_markdown_selection_area_ms": 425.69,
+        "markdown_kit_view_ms": 165.66,
+        "markdown_kit_sliver_view_ms": 55.89
+      },
+      "workload_4_mid_doc_edit_24kb": {
+        "chars": 24528,
+        "flutter_markdown_selection_area_per_key_median_ms": 86.6,
+        "markdown_kit_per_key_median_ms": 6.29,
+        "markdown_kit_blocks_built_15keys": 15,
+        "markdown_kit_blocks_reused_15keys": 2880
+      }
+    },
+    {
+      "workload_1_streaming_6kb": {
+        "chars": 6120,
+        "frames": 383,
+        "flutter_markdown_selectable": {
+          "total_ms": 21606.29,
+          "frame_median_ms": 52.55,
+          "frame_p95_ms": 102.02,
+          "frame_max_ms": 338.19
+        },
+        "flutter_markdown_selection_area": {
+          "total_ms": 4634.93,
+          "frame_median_ms": 11.82,
+          "frame_p95_ms": 22.8,
+          "frame_max_ms": 258.75
+        },
+        "markdown_kit": {
+          "total_ms": 602.48,
+          "frame_median_ms": 1.29,
+          "frame_p95_ms": 5.33,
+          "frame_max_ms": 6.77,
+          "blocks_built": 345,
+          "blocks_reused": 9090
+        }
+      },
+      "workload_2_streaming_scaling": {
+        "3_sections_2.2kb": {
+          "chars": 2295,
+          "flutter_markdown_selectable_median_ms": 38.29,
+          "flutter_markdown_selection_area_median_ms": 7.12,
+          "markdown_kit_median_ms": 1.91
+        },
+        "8_sections_6.0kb": {
+          "chars": 6120,
+          "flutter_markdown_selectable_median_ms": 111.4,
+          "flutter_markdown_selection_area_median_ms": 23.34,
+          "markdown_kit_median_ms": 2.41
+        },
+        "16_sections_12.0kb": {
+          "chars": 12264,
+          "flutter_markdown_selectable_median_ms": 201.92,
+          "flutter_markdown_selection_area_median_ms": 44.52,
+          "markdown_kit_median_ms": 5.31
+        },
+        "32_sections_24.0kb": {
+          "chars": 24568,
+          "flutter_markdown_selectable_median_ms": 432.87,
+          "flutter_markdown_selection_area_median_ms": 89.78,
+          "markdown_kit_median_ms": 10.8
+        }
+      },
+      "workload_3_cold_initial_render_24kb": {
+        "chars": 24568,
+        "flutter_markdown_selectable_ms": 695.52,
+        "flutter_markdown_selection_area_ms": 94.94,
+        "markdown_kit_view_ms": 68.23,
+        "markdown_kit_sliver_view_ms": 14.52
+      },
+      "workload_4_mid_doc_edit_24kb": {
+        "chars": 24528,
+        "flutter_markdown_selection_area_per_key_median_ms": 81.6,
+        "markdown_kit_per_key_median_ms": 7.15,
+        "markdown_kit_blocks_built_15keys": 15,
+        "markdown_kit_blocks_reused_15keys": 2880
+      }
+    },
+    {
+      "workload_1_streaming_6kb": {
+        "chars": 6120,
+        "frames": 383,
+        "flutter_markdown_selectable": {
+          "total_ms": 28391.52,
+          "frame_median_ms": 59.9,
+          "frame_p95_ms": 145.84,
+          "frame_max_ms": 761.29
+        },
+        "flutter_markdown_selection_area": {
+          "total_ms": 4320.91,
+          "frame_median_ms": 11.4,
+          "frame_p95_ms": 20.45,
+          "frame_max_ms": 24.9
+        },
+        "markdown_kit": {
+          "total_ms": 611.24,
+          "frame_median_ms": 1.27,
+          "frame_p95_ms": 5.72,
+          "frame_max_ms": 7.1,
+          "blocks_built": 345,
+          "blocks_reused": 9090
+        }
+      },
+      "workload_2_streaming_scaling": {
+        "3_sections_2.2kb": {
+          "chars": 2295,
+          "flutter_markdown_selectable_median_ms": 35.37,
+          "flutter_markdown_selection_area_median_ms": 7.38,
+          "markdown_kit_median_ms": 1.2
+        },
+        "8_sections_6.0kb": {
+          "chars": 6120,
+          "flutter_markdown_selectable_median_ms": 100.77,
+          "flutter_markdown_selection_area_median_ms": 17.92,
+          "markdown_kit_median_ms": 1.76
+        },
+        "16_sections_12.0kb": {
+          "chars": 12264,
+          "flutter_markdown_selectable_median_ms": 199.14,
+          "flutter_markdown_selection_area_median_ms": 37.49,
+          "markdown_kit_median_ms": 3.36
+        },
+        "32_sections_24.0kb": {
+          "chars": 24568,
+          "flutter_markdown_selectable_median_ms": 439.93,
+          "flutter_markdown_selection_area_median_ms": 83.75,
+          "markdown_kit_median_ms": 6.99
+        }
+      },
+      "workload_3_cold_initial_render_24kb": {
+        "chars": 24568,
+        "flutter_markdown_selectable_ms": 741.59,
+        "flutter_markdown_selection_area_ms": 118.12,
+        "markdown_kit_view_ms": 75.29,
+        "markdown_kit_sliver_view_ms": 14.88
+      },
+      "workload_4_mid_doc_edit_24kb": {
+        "chars": 24528,
+        "flutter_markdown_selection_area_per_key_median_ms": 77.36,
+        "markdown_kit_per_key_median_ms": 6.62,
+        "markdown_kit_blocks_built_15keys": 15,
+        "markdown_kit_blocks_reused_15keys": 2880
+      }
+    },
+    {
+      "workload_1_streaming_6kb": {
+        "chars": 6120,
+        "frames": 383,
+        "flutter_markdown_selectable": {
+          "total_ms": 22917.35,
+          "frame_median_ms": 51.08,
+          "frame_p95_ms": 114.12,
+          "frame_max_ms": 363.05
+        },
+        "flutter_markdown_selection_area": {
+          "total_ms": 4571.68,
+          "frame_median_ms": 11.22,
+          "frame_p95_ms": 23.09,
+          "frame_max_ms": 261.11
+        },
+        "markdown_kit": {
+          "total_ms": 616.85,
+          "frame_median_ms": 1.3,
+          "frame_p95_ms": 5.58,
+          "frame_max_ms": 7.58,
+          "blocks_built": 345,
+          "blocks_reused": 9090
+        }
+      },
+      "workload_2_streaming_scaling": {
+        "3_sections_2.2kb": {
+          "chars": 2295,
+          "flutter_markdown_selectable_median_ms": 36.65,
+          "flutter_markdown_selection_area_median_ms": 7.39,
+          "markdown_kit_median_ms": 1.15
+        },
+        "8_sections_6.0kb": {
+          "chars": 6120,
+          "flutter_markdown_selectable_median_ms": 92.94,
+          "flutter_markdown_selection_area_median_ms": 17.89,
+          "markdown_kit_median_ms": 2.01
+        },
+        "16_sections_12.0kb": {
+          "chars": 12264,
+          "flutter_markdown_selectable_median_ms": 194.49,
+          "flutter_markdown_selection_area_median_ms": 36.71,
+          "markdown_kit_median_ms": 3.47
+        },
+        "32_sections_24.0kb": {
+          "chars": 24568,
+          "flutter_markdown_selectable_median_ms": 434.32,
+          "flutter_markdown_selection_area_median_ms": 85.14,
+          "markdown_kit_median_ms": 7.39
+        }
+      },
+      "workload_3_cold_initial_render_24kb": {
+        "chars": 24568,
+        "flutter_markdown_selectable_ms": 683.55,
+        "flutter_markdown_selection_area_ms": 104.47,
+        "markdown_kit_view_ms": 68.77,
+        "markdown_kit_sliver_view_ms": 14.08
+      },
+      "workload_4_mid_doc_edit_24kb": {
+        "chars": 24528,
+        "flutter_markdown_selection_area_per_key_median_ms": 80.15,
+        "markdown_kit_per_key_median_ms": 6.5,
+        "markdown_kit_blocks_built_15keys": 15,
+        "markdown_kit_blocks_reused_15keys": 2880
+      }
+    }
+  ],
+  "medians": {
+    "workload_1_streaming_6kb": {
+      "chars": 6120,
+      "frames": 383,
+      "flutter_markdown_selectable": {
+        "total_ms": 22473.73,
+        "frame_median_ms": 52.55,
+        "frame_p95_ms": 111.05,
+        "frame_max_ms": 363.05
+      },
+      "flutter_markdown_selection_area": {
+        "total_ms": 4571.68,
+        "frame_median_ms": 11.82,
+        "frame_p95_ms": 22.05,
+        "frame_max_ms": 38.2
+      },
+      "markdown_kit": {
+        "total_ms": 616.85,
+        "frame_median_ms": 1.3,
+        "frame_p95_ms": 5.72,
+        "frame_max_ms": 7.44,
+        "blocks_built": 345,
+        "blocks_reused": 9090
+      }
+    },
+    "workload_2_streaming_scaling": {
+      "3_sections_2.2kb": {
+        "chars": 2295,
+        "flutter_markdown_selectable_median_ms": 37.24,
+        "flutter_markdown_selection_area_median_ms": 7.38,
+        "markdown_kit_median_ms": 1.15
+      },
+      "8_sections_6.0kb": {
+        "chars": 6120,
+        "flutter_markdown_selectable_median_ms": 100.03,
+        "flutter_markdown_selection_area_median_ms": 18.61,
+        "markdown_kit_median_ms": 2.01
+      },
+      "16_sections_12.0kb": {
+        "chars": 12264,
+        "flutter_markdown_selectable_median_ms": 199.14,
+        "flutter_markdown_selection_area_median_ms": 37.49,
+        "markdown_kit_median_ms": 3.42
+      },
+      "32_sections_24.0kb": {
+        "chars": 24568,
+        "flutter_markdown_selectable_median_ms": 437.16,
+        "flutter_markdown_selection_area_median_ms": 83.75,
+        "markdown_kit_median_ms": 7.62
+      }
+    },
+    "workload_3_cold_initial_render_24kb": {
+      "chars": 24568,
+      "flutter_markdown_selectable_ms": 695.52,
+      "flutter_markdown_selection_area_ms": 104.47,
+      "markdown_kit_view_ms": 70.74,
+      "markdown_kit_sliver_view_ms": 14.52
+    },
+    "workload_4_mid_doc_edit_24kb": {
+      "chars": 24528,
+      "flutter_markdown_selection_area_per_key_median_ms": 81.6,
+      "markdown_kit_per_key_median_ms": 6.62,
+      "markdown_kit_blocks_built_15keys": 15,
+      "markdown_kit_blocks_reused_15keys": 2880
+    }
+  }
+}

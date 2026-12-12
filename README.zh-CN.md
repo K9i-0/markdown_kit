@@ -45,44 +45,48 @@
 
 ## 性能基准测试
 
-流式输出 6 KB 回复（每次追加 16 个字符，共 383 帧，Debug Dart VM，视口 420×680）：
+在 Flutter 组件测试中，每次最多追加 16 个字符，分 383 次更新同一条约 6 KB 的回复（6,120 个字符）。下表统计 Debug 模式下组件更新的耗时，不包含模型推理和网络传输时间。各项耗时均取 [5 次独立运行](https://github.com/K9i-0/markdown_kit/blob/main/tool/compare_benchmark/results/1.0.3-apple-m4.json) 的中位数，相对速度按总耗时计算。
 
-| 方案 | 总耗时 | 单帧中位数 | 单帧 p95 | 单帧最大 | 相对速度 |
+| 方案 | 总耗时 | 单次更新中位数 | 单次更新 p95 | 单次更新最大值 | 相对速度 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `flutter_markdown` (`selectable: true`) | 21,085 ms | 50.68 ms | 101.59 ms | 337.33 ms | 1.0× |
-| `SelectionArea` + `flutter_markdown` | 4,392 ms | 11.01 ms | 21.55 ms | 26.79 ms | 4.8× |
-| **`markdown_kit`** (`isStreaming: true`) | **677 ms** | **1.47 ms** | **5.87 ms** | **9.05 ms** | **31.2×**（相对 `SelectionArea` 提升 6.5×） |
+| `flutter_markdown` (`selectable: true`) | 22,474 ms | 52.55 ms | 111.05 ms | 363.05 ms | 1.0× |
+| `SelectionArea` + `flutter_markdown` | 4,572 ms | 11.82 ms | 22.05 ms | 38.20 ms | 4.9× |
+| **`markdown_kit`** (`isStreaming: true`) | **617 ms** | **1.30 ms** | **5.72 ms** | **7.44 ms** | **36.4×**（为 `SelectionArea` 方案的 7.4 倍） |
 
-在这 383 帧中，`markdown_kit` 共构建了 345 个顶层块，复用了 9,090 个块（**块复用率 96.3%**）。
+在这 383 次更新中，`markdown_kit` 共构建了 345 个顶层块，复用了 9,090 个块（**块复用率 96.3%**）。
 
 <details>
 <summary>更多基准测试（长度扩展、首次冷渲染、实时编辑）与复现步骤</summary>
 
-`flutter_markdown`（及其后续项目 `flutter_markdown_plus`）面向一次性渲染的静态文档，而非增量流式输出或逐键实时编辑；对于一次性渲染的完整文档，两者差距并不大。
+`flutter_markdown` 在输入变化时会重新解析整个文档。对于只渲染一次的静态文档，两者的耗时差距较小。
 
-以下数据使用 [`tool/compare_benchmark/`](tool/compare_benchmark) 在同一台机器上测得（Flutter 3.50.1、`markdown` 7.3.1、`flutter_markdown` 0.7.7+1、`markdown_kit` 1.0.0，视口 420×680）。数值为 Debug Dart VM 下的挂钟时间中位数，主要用于横向相对对比而非 Release 模式绝对耗时。
+使用 [`tool/compare_benchmark/`](tool/compare_benchmark) 在同一台 Apple M4 上测量（Flutter 3.50.3、Dart 3.14.3、`markdown` 7.4.0、`flutter_markdown` 0.7.7+1、`markdown_kit` 1.0.3）。测试容器设为 420×680，受默认测试画面高度限制，实际视口为 420×600。结果适合同机相对比较，不能用于预测 Release 模式下的帧耗时。
 
-### 随回复增长的单次流式追加开销（单帧中位数）
+### 随回复增长的单次流式追加开销（单次更新中位数）
 
 | 文档大小 | `flutter_markdown` (`selectable: true`) | `SelectionArea` + `flutter_markdown` | **`markdown_kit`** | 相对 `SelectionArea` |
 | --- | ---: | ---: | ---: | ---: |
-| 2.2 KB（3 节） | 36.93 ms | 6.90 ms | **1.18 ms** | 5.8× |
-| 6.0 KB（8 节） | 96.41 ms | 17.87 ms | **2.11 ms** | 8.5× |
-| 12.0 KB（16 节） | 188.71 ms | 38.14 ms | **3.31 ms** | 11.5× |
-| 24.0 KB（32 节） | 420.06 ms | 80.18 ms | **9.04 ms** | 8.9× |
+| 2.2 KB（3 节） | 37.24 ms | 7.38 ms | **1.15 ms** | 6.4× |
+| 6.0 KB（8 节） | 100.03 ms | 18.61 ms | **2.01 ms** | 9.3× |
+| 12.0 KB（16 节） | 199.14 ms | 37.49 ms | **3.42 ms** | 11.0× |
+| 24.0 KB（32 节） | 437.16 ms | 83.75 ms | **7.62 ms** | 11.0× |
 
 ### 首次冷渲染与文档中段实时编辑（24 KB 文档）
 
 | 测试场景 | `flutter_markdown` (`selectable: true`) | `SelectionArea` + `flutter_markdown` | **`markdown_kit`** | 相对 `SelectionArea` |
 | --- | ---: | ---: | ---: | ---: |
-| 首次冷渲染（`MarkdownView`） | 688.92 ms | 95.81 ms | **68.81 ms** | 1.4× |
-| 首次冷渲染（`SliverMarkdownView`） | — | 95.81 ms | **15.55 ms** | 6.2× |
-| 实时编辑（每次按键中位数） | — | 102.71 ms | **9.39 ms** | 10.9× |
+| 首次冷渲染（`MarkdownView`） | 695.52 ms | 104.47 ms | **70.74 ms** | 1.5× |
+| 首次冷渲染（`SliverMarkdownView`） | — | 104.47 ms | **14.52 ms** | 7.2× |
+| 实时编辑（每次按键中位数） | — | 81.60 ms | **6.62 ms** | 12.3× |
 
-在实时编辑测试（15 次按键）中，`markdown_kit` 构建了 15 个块，复用了 2,880 个块（**块复用率 99.5%**）。在本地复现命令：
+在实时编辑测试（15 次按键）中，`markdown_kit` 构建了 15 个块，复用了 2,880 个块（**块复用率 99.5%**）。可用以下命令在本地运行这四项测试。
 
 ```sh
-cd tool/compare_benchmark && flutter pub get && flutter test test/benchmark_test.dart
+cd tool/compare_benchmark
+flutter pub get
+for run in 1 2 3 4 5; do
+  flutter test --no-pub -r expanded test/benchmark_test.dart
+done
 ```
 
 </details>

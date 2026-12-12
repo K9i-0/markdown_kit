@@ -56,53 +56,60 @@ client shipping on iOS, Android, macOS, Linux and Windows.
 
 ## Benchmarks
 
-Streaming a 6 KB reply in 16-char chunks (383 frames, debug Dart VM, viewport
-420×680):
+A Flutter widget test streams the same 6 KB reply (6,120 characters) in
+383 updates of up to 16 characters each. Timings cover widget updates in
+the debug Dart VM and exclude model inference and network latency. Each
+timing is the median of [five runs](https://github.com/K9i-0/markdown_kit/blob/main/tool/compare_benchmark/results/1.0.3-apple-m4.json).
+Relative speeds use total time.
 
-| Setup | Total | Frame median | Frame p95 | Frame max | Relative |
+| Setup | Total | Update median | Update p95 | Update max | Relative |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `flutter_markdown` (`selectable: true`) | 21,085 ms | 50.68 ms | 101.59 ms | 337.33 ms | 1.0× |
-| `SelectionArea` + `flutter_markdown` | 4,392 ms | 11.01 ms | 21.55 ms | 26.79 ms | 4.8× |
-| **`markdown_kit`** (`isStreaming: true`) | **677 ms** | **1.47 ms** | **5.87 ms** | **9.05 ms** | **31.2×** (6.5× vs `SelectionArea`) |
+| `flutter_markdown` (`selectable: true`) | 22,474 ms | 52.55 ms | 111.05 ms | 363.05 ms | 1.0× |
+| `SelectionArea` + `flutter_markdown` | 4,572 ms | 11.82 ms | 22.05 ms | 38.20 ms | 4.9× |
+| **`markdown_kit`** (`isStreaming: true`) | **617 ms** | **1.30 ms** | **5.72 ms** | **7.44 ms** | **36.4×** (7.4× vs `SelectionArea`) |
 
-Across those 383 frames, `markdown_kit` built 345 top-level blocks and reused
+Across those 383 updates, `markdown_kit` built 345 top-level blocks and reused
 9,090 (**96.3% reuse**).
 
 <details>
 <summary>More benchmarks (scaling, cold render, live edit) &amp; reproduction steps</summary>
 
-`flutter_markdown` (and its successor `flutter_markdown_plus`) was designed for
-finished, static documents rather than incremental streaming or per-keystroke
-editing; on a finished document rendered once, the difference is modest.
+`flutter_markdown` parses the whole document when its input changes.
+The gap is smaller when rendering a finished document once.
 
-Measured with the reproducible harness in
-[`tool/compare_benchmark/`](tool/compare_benchmark) on the same machine
-(Flutter 3.50.1, `markdown` 7.3.1, `flutter_markdown` 0.7.7+1, `markdown_kit`
-1.0.0, viewport 420×680). Numbers are wall-clock medians in a debug Dart VM —
-useful for relative comparison rather than release-build absolutes.
+Measured with [`tool/compare_benchmark/`](tool/compare_benchmark) on an
+Apple M4 using Flutter 3.50.3, Dart 3.14.3, `markdown` 7.4.0,
+`flutter_markdown` 0.7.7+1 and `markdown_kit` 1.0.3. The default test
+surface constrains the 420×680 box to a 420×600 viewport. These wall-clock
+times are useful for comparisons on the same machine. Release builds on
+real devices will differ.
 
-### Cost of one streaming token as the reply grows (frame median)
+### Cost of appending one chunk as the reply grows (median per update)
 
 | Document size | `flutter_markdown` (`selectable: true`) | `SelectionArea` + `flutter_markdown` | **`markdown_kit`** | vs `SelectionArea` |
 | --- | ---: | ---: | ---: | ---: |
-| 2.2 KB (3 sections) | 36.93 ms | 6.90 ms | **1.18 ms** | 5.8× |
-| 6.0 KB (8 sections) | 96.41 ms | 17.87 ms | **2.11 ms** | 8.5× |
-| 12.0 KB (16 sections) | 188.71 ms | 38.14 ms | **3.31 ms** | 11.5× |
-| 24.0 KB (32 sections) | 420.06 ms | 80.18 ms | **9.04 ms** | 8.9× |
+| 2.2 KB (3 sections) | 37.24 ms | 7.38 ms | **1.15 ms** | 6.4× |
+| 6.0 KB (8 sections) | 100.03 ms | 18.61 ms | **2.01 ms** | 9.3× |
+| 12.0 KB (16 sections) | 199.14 ms | 37.49 ms | **3.42 ms** | 11.0× |
+| 24.0 KB (32 sections) | 437.16 ms | 83.75 ms | **7.62 ms** | 11.0× |
 
 ### Cold initial render and mid-document live edit (24 KB document)
 
 | Workload | `flutter_markdown` (`selectable: true`) | `SelectionArea` + `flutter_markdown` | **`markdown_kit`** | vs `SelectionArea` |
 | --- | ---: | ---: | ---: | ---: |
-| Cold render (`MarkdownView`) | 688.92 ms | 95.81 ms | **68.81 ms** | 1.4× |
-| Cold render (`SliverMarkdownView`) | — | 95.81 ms | **15.55 ms** | 6.2× |
-| Live edit (per keystroke, median) | — | 102.71 ms | **9.39 ms** | 10.9× |
+| Cold render (`MarkdownView`) | 695.52 ms | 104.47 ms | **70.74 ms** | 1.5× |
+| Cold render (`SliverMarkdownView`) | — | 104.47 ms | **14.52 ms** | 7.2× |
+| Live edit (per keystroke, median) | — | 81.60 ms | **6.62 ms** | 12.3× |
 
 On the live-edit run (15 keystrokes), `markdown_kit` built 15 blocks and reused
-2,880 (99.5% reuse). To reproduce on your own machine:
+2,880 (99.5% reuse). Run all four workloads locally with these commands.
 
 ```sh
-cd tool/compare_benchmark && flutter pub get && flutter test test/benchmark_test.dart
+cd tool/compare_benchmark
+flutter pub get
+for run in 1 2 3 4 5; do
+  flutter test --no-pub -r expanded test/benchmark_test.dart
+done
 ```
 
 </details>
