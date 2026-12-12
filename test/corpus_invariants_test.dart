@@ -114,10 +114,9 @@ void main() {
         reason: _visible(complete),
       );
     }
-    // package:markdown throws a RangeError while a reference definition's
-    // destination is a lone `<`. markdown_kit shows that frame as raw text.
-    // Anything new in this set is a regression worth a look.
-    expect(degraded, {'[Foo bar]:\n<', '[foo]: <'});
+    // No prefix of the CommonMark corpus should degrade to raw text.
+    // Anything in this set is a regression worth a look.
+    expect(degraded, isEmpty);
   });
 
   test('copying a whole document as plain text gives its rendered text', () {

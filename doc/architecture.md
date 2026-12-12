@@ -26,7 +26,7 @@
 
 ### 2.1 `package:flutter/widgets.dart` のみの境界
 
-- パッケージ依存は `flutter`（`package:flutter/widgets.dart` のみ）、`markdown: ^7.3.0`、`meta` に限定する。
+- パッケージ依存は `flutter`（`package:flutter/widgets.dart` のみ）、`markdown: ^7.4.0`、`meta` に限定する。
 - `package:flutter/material.dart`、`package:flutter/cupertino.dart`、`package:material_ui`、および ccpocket 固有ドメインには一切依存しない。
 - テーマ（値等価性 `==`/`hashCode` を備えた `MarkdownThemeData`）、選択ハンドル外観（`MarkdownSelectionHandleBuilder`）、拡大鏡（`MarkdownMagnifierBuilder`）、コンテキストメニュー（`MarkdownContextMenuBuilder`）、各種ノードビルダー（`MarkdownBuilders`）はすべて外から注入可能とし、将来的な独立切り出しにも耐える設計とした。
 
@@ -121,7 +121,7 @@ Flutter の `SelectionArea` を使用せず、**カスタム `RenderSelectablePa
   - `isStreaming: true` 時は `sanitizeStreamingTail` で未閉じ構文のチラつきを抑えつつ、確定済みチャンクを `BoundedLruCache`（文書キャッシュ＋ブロックキャッシュ）から再利用する。変化し続ける末尾チャンクは専用スロットに保持し、ストリーミングの中間フレームが共有 LRU キャッシュをスラッシングしないようにしている。
   - `CodeBlock.closed` フラグにより、未閉じフェンスのコードブロックをアプリ側ハイライターへ明示的に伝えられる。
 - **パース失敗時のフォールバック**
-  - `package:markdown` は一部の入力で例外を投げる（例: `> [!NOTE]` の直後に表の区切り行 `| --- | :-: |` が続くと "BlockParser.parseLines is not advancing"）。チャット本文はモデル出力であり内容を制御できないため、`GfmMarkdownParser` は例外を外へ出さない。
+  - `package:markdown` や `inlineRules` などが想定外の例外を投げた場合でも、チャット本文はモデル出力であり内容を制御できないため、`GfmMarkdownParser` は例外を外へ出さない。
   - 失敗したチャンクを `splitMarkdownBlocks(..., ignoreCrossBlockConstructs: true)` で分け直し、失敗した部分だけを生テキストの段落として表示する。この縮退時は、分けた部分をまたぐ脚注番号・参照リンクは解決されない。
 - **生 HTML ブロック**
   - 対応タグ以外の HTML ブロックはタグを含む生テキストとして表示する。HTML コメントだけのブロックは表示しない。
@@ -141,7 +141,7 @@ Flutter の `SelectionArea` を使用せず、**カスタム `RenderSelectablePa
 - **ソース範囲 (`MarkdownDocument.blockSourceRanges` / `blockIndexAtSourceOffset`)**
   - トップレベルブロックごとに、`source` 上の UTF-16 範囲（半開区間）を持つ。`GfmMarkdownParser` が記録する。手組みの文書や独自パーサーの文書では `null`。
   - 範囲はブロックの中ではなく、文書側の並行リストに置く。ブロックに位置を持たせると、同じ文字列のチャンクを位置違いで共有するブロックキャッシュと、`MarkdownView` の等価判定によるウィジェット再利用が効かなくなるため。`MarkdownDocument` の `==` にも含めない。
-  - 粒度はチャンク単位。空行を挟まない複数ブロック（見出し直後の段落など）は 1 つの範囲を共有する。`package:markdown` 7.3 はノードの位置を返さず、ブロック解析のループも外から再現できないので、これより細かくはしていない。
+  - 粒度はチャンク単位。空行を挟まない複数ブロック（見出し直後の段落など）は 1 つの範囲を共有する。`package:markdown` はノードの位置を返さず、ブロック解析のループも外から再現できないので、これより細かくはしていない。
   - 参照定義・脚注定義のある文書は全体を 1 チャンクとして解析するが、範囲は初めて読まれたときに、チャンクごとに解析し直してブロック数を数えることで求める（`_rangesOfUnsplitDocument`）。数と型が全体解析の結果と合わない場合（空行をまたぐ生 HTML）は、全ブロックが文書全体の範囲を共有する。遅延させているので、範囲を読まないチャット表示には追加コストが無い。
 - **ブロックのラッパー (`MarkdownView.blockWrapper` / `SliverMarkdownView.blockWrapper`)**
   - トップレベルブロックのウィジェットを包む関数。ブロックの画面上の位置を取る、編集中のブロックに印を付ける、といった用途に使う。ブロックのウィジェットを作るときだけ呼ばれ、再利用されたブロックでは呼ばれない。関数の比較は `==`（メソッドをそのまま渡せる）。
@@ -240,5 +240,5 @@ CI の構成:
 - **閉じた `<details>` をまたぐ選択**: 終端が閉じた本文の中にある場合、ハンドルは summary の末尾に出る。コピーには見えていない本文も含まれる。
 - **`<details>` の開閉状態**: ルートの `PageStorage` に保持する。`PageStorage` が祖先に無い場合（ルートの外）は State の寿命のみで、仮想化で画面外へ出ると初期状態に戻る。
 - **幅 24lp 未満**: 脚注のラベルが行からはみ出す（テストフォントで 24lp、実フォントでは 20lp 程度から）。
-- **入れ子の深さ**: 引用・リスト・`<details>` の入れ子は 500 段まで。それより深い部分はテキストとして表示する（AST とウィジェットツリーを辿る処理が段数ぶん再帰するため）。
-- **上流 `package:markdown` 7.3.1 起因**: `~~~x~~~` が二重の取り消し線になる。コードスパン内の U+2028 / U+2029 でバッククォートが解釈されない。数千文字の空白を挟んだ行、`www` に続く大量のドット、閉じない `[a](<…` などは入力長の 2 乗で遅くなる。該当テストは理由つきでスキップしている。
+- **入れ子の深さ**: `package:markdown` 7.4.0 により引用・リスト・インライン強調などの入れ子は 128 段まで（それより深い部分はテキスト扱い）。`<details>` を含む `markdown_kit` 側の変換全体も 500 段までで打ち切る（AST とウィジェットツリーを辿る処理が段数ぶん再帰するため）。
+- **上流 `package:markdown` 7.4.0 起因**: `~~~x~~~` が二重の取り消し線になる。コードスパン内の U+2028 / U+2029 でバッククォートが解釈されない。数千文字の空白を挟んだ行、`www` に続く大量のドット、閉じない `[a](<…` などは入力長の 2 乗で遅くなる。該当テストは理由つきでスキップしている。

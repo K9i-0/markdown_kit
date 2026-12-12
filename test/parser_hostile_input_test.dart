@@ -425,6 +425,9 @@ void main() {
     });
 
     test('deeply nested quotes parse and can be walked', () {
+      // package:markdown 7.4.0 caps container block nesting at 128 levels and
+      // renders deeper content as plain text instead of overflowing the stack.
+      const upstreamMaxDepth = 128;
       for (final depth in [100, 300]) {
         final source = '${'> ' * depth}deep';
         final blocks = _parse(source);
@@ -435,8 +438,10 @@ void main() {
           levels++;
           block = block.children.single;
         }
-        expect(levels, depth);
-        expect(block, const ParagraphBlock(inlines: [TextInline('deep')]));
+        final expectedLevels = min(depth, upstreamMaxDepth);
+        expect(levels, expectedLevels);
+        final expectedText = '${'> ' * (depth - expectedLevels)}deep';
+        expect(block, ParagraphBlock(inlines: [TextInline(expectedText)]));
         _exercise(blocks);
         _exercise(_parse(source, isStreaming: true));
       }
@@ -461,19 +466,29 @@ void main() {
 
     test('deeply nested emphasis keeps its text', () {
       // Each opener is left-flanking only and each closer right-flanking
-      // only, so the pairs nest 200 deep.
-      const pairs = 100;
-      final source = '${'*a _b ' * pairs}x${' b_ a*' * pairs}';
-      final blocks = _parse(source);
-      expect(_text(blocks), '${'a b ' * pairs}x${' b a' * pairs}');
-      var depth = 0;
-      var inlines = (blocks.single as ParagraphBlock).inlines;
-      while (inlines.whereType<EmphasisInline>().isNotEmpty) {
-        depth++;
-        inlines = inlines.whereType<EmphasisInline>().single.children;
+      // only. package:markdown 7.4.0 caps inline nesting at 128 levels (64
+      // `*a _b ` pairs); outer delimiters beyond the cap stay literal.
+      const upstreamMaxDepth = 128;
+      for (final pairs in [50, 100]) {
+        final source = '${'*a _b ' * pairs}x${' b_ a*' * pairs}';
+        final blocks = _parse(source);
+        final nestedPairs = min(pairs, upstreamMaxDepth ~/ 2);
+        final literalPairs = pairs - nestedPairs;
+        expect(
+          _text(blocks),
+          '${'*a _b ' * literalPairs}'
+          '${'a b ' * nestedPairs}x${' b a' * nestedPairs}'
+          '${' b_ a*' * literalPairs}',
+        );
+        var depth = 0;
+        var inlines = (blocks.single as ParagraphBlock).inlines;
+        while (inlines.whereType<EmphasisInline>().isNotEmpty) {
+          depth++;
+          inlines = inlines.whereType<EmphasisInline>().single.children;
+        }
+        expect(depth, nestedPairs * 2);
+        _exercise(blocks);
       }
-      expect(depth, pairs * 2);
-      _exercise(blocks);
     });
 
     test('deeply nested inline HTML keeps its text', () {

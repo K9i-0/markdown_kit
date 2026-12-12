@@ -4,6 +4,23 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:markdown_kit/markdown_kit.dart';
 
+class _ThrowingInlineRule extends MarkdownInlineRule {
+  const _ThrowingInlineRule(this.needle);
+
+  final String needle;
+
+  @override
+  bool mayMatch(String text) => text.contains(needle);
+
+  @override
+  MarkdownInlineMatch? matchAt(String text, int index) {
+    if (text.startsWith(needle, index)) {
+      throw StateError('Simulated parse failure for "$needle"');
+    }
+    return null;
+  }
+}
+
 /// Line fragments that exercise every block construct the splitter has to
 /// reason about. Random documents are assembled from these.
 const _lines = <String>[
@@ -151,33 +168,39 @@ void main() {
     }
   });
 
-  test('falls back to raw text when package:markdown refuses the input', () {
-    // An alert marker directly followed by a table delimiter row trips the
-    // "BlockParser.parseLines is not advancing" guard inside package:markdown.
-    const source = '> [!NOTE]\n| --- | :-: |';
+  test('falls back to raw text when parsing throws', () {
+    const options = MarkdownParserOptions(
+      inlineRules: [_ThrowingInlineRule('BOOM')],
+    );
+    const source = '> [!NOTE]\nBOOM';
     for (final isStreaming in [false, true]) {
-      final document = GfmMarkdownParser().parse(
-        source,
-        isStreaming: isStreaming,
-      );
+      final parser = GfmMarkdownParser(options: options);
+      final document = parser.parse(source, isStreaming: isStreaming);
       expect(document.blocks, const [
         ParagraphBlock(inlines: [TextInline(source)]),
       ]);
+      expect(parser.rawTextFallbackCount, 1);
     }
 
-    final mixed = GfmMarkdownParser().parse('Before\n\n$source\n\nAfter');
+    final mixedParser = GfmMarkdownParser(options: options);
+    final mixed = mixedParser.parse('Before\n\n$source\n\nAfter');
     expect(mixed.blocks, const [
       ParagraphBlock(inlines: [TextInline('Before')]),
       ParagraphBlock(inlines: [TextInline(source)]),
       ParagraphBlock(inlines: [TextInline('After')]),
     ]);
+    expect(mixedParser.rawTextFallbackCount, 1);
   });
 
   test('only the rejected part falls back when splitting is disabled', () {
     // The footnote definition keeps the document in a single chunk, so the
     // whole message used to degrade to raw text.
-    const rejected = '> [!NOTE]\n| --- | :-: |';
-    final document = GfmMarkdownParser().parse(
+    const options = MarkdownParserOptions(
+      inlineRules: [_ThrowingInlineRule('BOOM')],
+    );
+    const rejected = '> [!NOTE]\nBOOM';
+    final parser = GfmMarkdownParser(options: options);
+    final document = parser.parse(
       '# Title\n\n$rejected\n\nSome **bold** text[^1].\n\n[^1]: note\n',
     );
     expect(document.blocks.take(3), const [
@@ -194,6 +217,22 @@ void main() {
         ],
       ),
     ]);
+    expect(parser.rawTextFallbackCount, 1);
+  });
+
+  test('alert followed by a table delimiter row parses without fallback', () {
+    const source = '> [!NOTE]\n| --- | :-: |';
+    final parser = GfmMarkdownParser();
+    final document = parser.parse(source);
+    expect(document.blocks, const [
+      AlertBlock(
+        kind: AlertKind.note,
+        children: [
+          ParagraphBlock(inlines: [TextInline('| --- | :-: |')]),
+        ],
+      ),
+    ]);
+    expect(parser.rawTextFallbackCount, 0);
   });
 
   test('raw HTML blocks keep no stray blank lines and hide comments', () {

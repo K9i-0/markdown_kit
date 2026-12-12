@@ -43,6 +43,23 @@ List<Type> _kinds(List<MarkdownBlock> blocks) => [
   for (final block in blocks) block.runtimeType,
 ];
 
+class _ThrowingInlineRule extends MarkdownInlineRule {
+  const _ThrowingInlineRule(this.needle);
+
+  final String needle;
+
+  @override
+  bool mayMatch(String text) => text.contains(needle);
+
+  @override
+  MarkdownInlineMatch? matchAt(String text, int index) {
+    if (text.startsWith(needle, index)) {
+      throw StateError('Simulated parse failure for "$needle"');
+    }
+    return null;
+  }
+}
+
 /// Every string the AST holds: text, code, destinations, titles, languages.
 List<String> _strings(List<MarkdownBlock> blocks) {
   final out = <String>[];
@@ -414,12 +431,16 @@ Inline \\(y\\) and footnote[^n] and [ref].
     });
 
     test('the raw-text fallback normalises line endings', () {
-      // package:markdown refuses an alert marker followed by a delimiter row.
+      const options = MarkdownParserOptions(
+        inlineRules: [_ThrowingInlineRule('BOOM')],
+      );
       for (final newline in ['\r\n', '\r']) {
-        final source = '> [!NOTE]$newline| --- | :-: |';
-        expect(_parse(source), const [
-          ParagraphBlock(inlines: [TextInline('> [!NOTE]\n| --- | :-: |')]),
+        final source = 'BOOM${newline}second line';
+        final parser = GfmMarkdownParser(options: options);
+        expect(parser.parse(source).blocks, const [
+          ParagraphBlock(inlines: [TextInline('BOOM\nsecond line')]),
         ], reason: _visible(source));
+        expect(parser.rawTextFallbackCount, 1);
       }
     });
   });
