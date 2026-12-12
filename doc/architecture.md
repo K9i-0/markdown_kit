@@ -215,8 +215,6 @@ CI の構成:
 - `.github/workflows/pages.yml`: main への push（`lib/`・`example/`・`pubspec.yaml` の変更時）で example を web 向けにビルドし、GitHub Pages（<https://k9i-0.github.io/markdown_kit/>）へ出す。
 - `tool/promo/` は X 向けプロモ動画の素材で、`.pubignore` により pub.dev のアーカイブには入らない。
 
-上流の dart-lang/tools #2932・#2933 が修正されたら、生テキストへのフォールバックとストリーミング末尾の保留が不要になっていないかを見直す。
-
 ---
 
 ## 6. ライセンス

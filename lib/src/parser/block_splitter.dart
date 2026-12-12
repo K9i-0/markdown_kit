@@ -575,9 +575,8 @@ String sanitizeStreamingTail(
   }
 
   // A backslash with nothing after it yet is half of an escape, of `\(`, or
-  // of a hard break. Hold it until the next character says which: shown
-  // alone it flickers, and `package:markdown` throws on a paragraph that
-  // starts with `[` and ends with one.
+  // of a hard break. Hold it until the next character arrives so it does not
+  // flicker on screen.
   var trailingBackslashes = 0;
   for (var i = text.length - 1; i >= trailingStart; i--) {
     if (text.codeUnitAt(i) != 0x5C) break;

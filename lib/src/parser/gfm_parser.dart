@@ -246,10 +246,9 @@ class GfmMarkdownParser implements MarkdownParser {
     try {
       return _parseChunkUnguarded(source, resolveFootnotes: resolveFootnotes);
     } catch (_) {
-      // `package:markdown` throws on a few inputs (for example an alert marker
-      // directly followed by a table delimiter row trips its "not advancing"
-      // guard). Chat content is untrusted model output, so never let that fail
-      // the widget build: isolate the offending part and show it as raw text.
+      // Chat content is untrusted model output and callers may supply custom
+      // inline rules, so never let a parser error fail the widget build:
+      // isolate the offending part and show it as raw text.
       final pieces = splitMarkdownBlocks(
         source,
         ignoreCrossBlockConstructs: true,
