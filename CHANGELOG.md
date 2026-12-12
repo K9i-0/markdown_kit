@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.3
+
+Dependency update (no public API changes):
+
+- Require `package:markdown ^7.4.0`, picking up upstream fixes for parser
+  exceptions (`AssertionError` on alert markers followed by table delimiters,
+  `RangeError` on trailing backslashes and unclosed `<` link destinations),
+  nested lists inside alerts, quadratic parsing cases, and 128-level nesting
+  guards.
+
 ## 1.0.2
 
 Performance optimizations for scrolling, streaming, and rendering (no public
