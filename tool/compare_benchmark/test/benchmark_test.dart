@@ -1,4 +1,4 @@
-// Reproducible comparison between markdown_kit and flutter_markdown on the
+// Reproducible comparison between markdown_kit and flutter_markdown_plus on the
 // incremental workloads markdown_kit is built for (streaming AI chat replies,
 // long-document lazy rendering, and live-preview editing):
 //
@@ -10,10 +10,10 @@
 // to each other on the same machine, not as release-build absolutes.
 import 'dart:convert';
 
-// flutter_markdown reads the legacy Material Theme from flutter/material.dart.
+// flutter_markdown_plus reads the legacy Material Theme from flutter/material.dart.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:flutter_markdown/flutter_markdown.dart';
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:markdown_kit/markdown_kit.dart';
@@ -104,7 +104,7 @@ void main() {
       reply,
     ];
 
-    Future<Map<String, Object>> measureFlutterMarkdown({
+    Future<Map<String, Object>> measureFlutterMarkdownPlus({
       required bool selectable,
     }) async {
       final perFrame = <int>[];
@@ -172,18 +172,20 @@ void main() {
     }
 
     // Warmup
-    await measureFlutterMarkdown(selectable: false);
+    await measureFlutterMarkdownPlus(selectable: false);
     await measureMarkdownKit();
 
-    final fmSelectable = await measureFlutterMarkdown(selectable: true);
-    final fmSelectionArea = await measureFlutterMarkdown(selectable: false);
+    final fmpSelectable = await measureFlutterMarkdownPlus(selectable: true);
+    final fmpSelectionArea = await measureFlutterMarkdownPlus(
+      selectable: false,
+    );
     final mk = await measureMarkdownKit();
 
     report['workload_1_streaming_6kb'] = {
       'chars': reply.length,
       'frames': steps.length,
-      'flutter_markdown_selectable': fmSelectable,
-      'flutter_markdown_selection_area': fmSelectionArea,
+      'flutter_markdown_plus_selectable': fmpSelectable,
+      'flutter_markdown_plus_selection_area': fmpSelectionArea,
       'markdown_kit': mk,
     };
   });
@@ -202,8 +204,8 @@ void main() {
         streamSteps.add(acc);
       }
 
-      // flutter_markdown (SelectionArea)
-      final fmAreaTimes = <int>[];
+      // flutter_markdown_plus (SelectionArea)
+      final fmpAreaTimes = <int>[];
       await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(
         _appHost(
@@ -229,11 +231,11 @@ void main() {
             ),
           ),
         );
-        fmAreaTimes.add(w.elapsedMicroseconds);
+        fmpAreaTimes.add(w.elapsedMicroseconds);
       }
 
-      // flutter_markdown (selectable: true)
-      final fmSelTimes = <int>[];
+      // flutter_markdown_plus (selectable: true)
+      final fmpSelTimes = <int>[];
       await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(
         _appHost(
@@ -255,7 +257,7 @@ void main() {
             ),
           ),
         );
-        fmSelTimes.add(w.elapsedMicroseconds);
+        fmpSelTimes.add(w.elapsedMicroseconds);
       }
 
       // markdown_kit
@@ -298,11 +300,11 @@ void main() {
       final kb = (base.length / 1024).toStringAsFixed(1);
       scaling['${sections}_sections_${kb}kb'] = {
         'chars': base.length,
-        'flutter_markdown_selectable_median_ms': _ms(
-          _medianUs(fmSelTimes.sublist(2)),
+        'flutter_markdown_plus_selectable_median_ms': _ms(
+          _medianUs(fmpSelTimes.sublist(2)),
         ),
-        'flutter_markdown_selection_area_median_ms': _ms(
-          _medianUs(fmAreaTimes.sublist(2)),
+        'flutter_markdown_plus_selection_area_median_ms': _ms(
+          _medianUs(fmpAreaTimes.sublist(2)),
         ),
         'markdown_kit_median_ms': _ms(_medianUs(mkTimes.sublist(2))),
       };
@@ -327,7 +329,7 @@ void main() {
       return _ms(_medianUs(times.sublist(2)));
     }
 
-    final fmSel = await measureCold(
+    final fmpSel = await measureCold(
       () => _appHost(
         MarkdownBody(
           data: doc,
@@ -336,7 +338,7 @@ void main() {
         ),
       ),
     );
-    final fmArea = await measureCold(
+    final fmpArea = await measureCold(
       () => _appHost(
         SelectionArea(
           child: MarkdownBody(
@@ -366,8 +368,8 @@ void main() {
 
     report['workload_3_cold_initial_render_24kb'] = {
       'chars': doc.length,
-      'flutter_markdown_selectable_ms': fmSel,
-      'flutter_markdown_selection_area_ms': fmArea,
+      'flutter_markdown_plus_selectable_ms': fmpSel,
+      'flutter_markdown_plus_selection_area_ms': fmpArea,
       'markdown_kit_view_ms': mkView,
       'markdown_kit_sliver_view_ms': mkSliver,
     };
@@ -378,8 +380,8 @@ void main() {
     final before = _document(16);
     final after = _document(16);
 
-    // flutter_markdown (SelectionArea)
-    final fmTimes = <int>[];
+    // flutter_markdown_plus (SelectionArea)
+    final fmpTimes = <int>[];
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(
       _appHost(
@@ -407,7 +409,7 @@ void main() {
           ),
         ),
       );
-      fmTimes.add(w.elapsedMicroseconds);
+      fmpTimes.add(w.elapsedMicroseconds);
     }
 
     // markdown_kit
@@ -453,8 +455,8 @@ void main() {
 
     report['workload_4_mid_doc_edit_24kb'] = {
       'chars': before.length + after.length,
-      'flutter_markdown_selection_area_per_key_median_ms': _ms(
-        _medianUs(fmTimes.sublist(2)),
+      'flutter_markdown_plus_selection_area_per_key_median_ms': _ms(
+        _medianUs(fmpTimes.sublist(2)),
       ),
       'markdown_kit_per_key_median_ms': _ms(_medianUs(mkTimes.sublist(2))),
       'markdown_kit_blocks_built_15keys': built,

@@ -1,8 +1,8 @@
 name: markdown_kit_compare_benchmark
 description: >-
   Reproducible comparison benchmark comparing markdown_kit against
-  flutter_markdown on streaming chat, long-document cold start, and live-edit
-  workloads.
+  flutter_markdown_plus on streaming chat, long-document cold start, and
+  live-edit workloads.
 publish_to: none
 
 environment:
@@ -12,8 +12,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  flutter_markdown: ^0.7.7+1
-  markdown: ^7.3.0
+  flutter_markdown_plus: ^1.1.0
+  markdown: ^7.4.0
   markdown_kit:
     path: ../..
 
