@@ -1,12 +1,12 @@
 # markdown_kit アーキテクチャと互換性方針
 
-`markdown_kit` の設計判断、構成、保守・互換性方針をまとめる。このパッケージは CC Pocket（ccpocket）の中で作られ、1.0.0 でこのリポジトリへ分離した。1 章は分離前の経緯。
+`markdown_kit` の設計判断、構成、保守・互換性方針をまとめる。このパッケージは Sozoro（旧 CC Pocket）の中で作られ、1.0.0 でこのリポジトリへ分離した。1 章は分離前の経緯。
 
 ---
 
 ## 1. 背景: なぜ `flutter_markdown` を置き換えたか
 
-従来 ccpocket は `flutter_markdown` + Flutter 標準 `SelectionArea` を使っていたが、長文チャット・ストリーミング・モバイル選択 UX・Flutter 3.50 移行において構造的な制約が重なっていた。
+従来 Sozoro は `flutter_markdown` + Flutter 標準 `SelectionArea` を使っていたが、長文チャット・ストリーミング・モバイル選択 UX・Flutter 3.50 移行において構造的な制約が重なっていた。
 
 1. **SDK 選択ハンドルの貫通と選択解除 (`_SelectionHandleOverlay` / `SelectableRegion`)**
    - Flutter 標準の `_SelectionHandleOverlay` はハンドルを `HitTestBehavior.translucent` で描画し、ドラッグ開始の閾値に `2 * kTouchSlop`（36 lp）を使う。タッチ後にわずかに間を置いて縦ドラッグすると、イベントが背面の `ListView`・横スクロール・iOS 戻るスワイプへ貫通してジェスチャーアリーナを奪われやすい。
@@ -18,7 +18,7 @@
 4. **`Wrap` によるインライン分断**
    - インライン要素（ファイルパス、カラーコードスウォッチ、インラインコード等）にカスタムウィジェットを混ぜると `Wrap` ベースの分割レイアウトへフォールバックし、自然な行折り返しと連続テキスト選択が分断されていた。
 5. **非推奨 `package:flutter/material.dart` への依存**
-   - Flutter 3.50 で `package:flutter/material.dart` が非推奨となり ccpocket 本体は `package:material_ui` へ移行したが、`flutter_markdown` は旧 `material.dart` の `Theme` / `SelectableText` に依存し続けたため互換ブリッジやレガシー型インポートを残す必要があった。
+   - Flutter 3.50 で `package:flutter/material.dart` が非推奨となり Sozoro 本体は `package:material_ui` へ移行したが、`flutter_markdown` は旧 `material.dart` の `Theme` / `SelectableText` に依存し続けたため互換ブリッジやレガシー型インポートを残す必要があった。
 
 ---
 
@@ -27,7 +27,7 @@
 ### 2.1 `package:flutter/widgets.dart` のみの境界
 
 - パッケージ依存は `flutter`（`package:flutter/widgets.dart` のみ）、`markdown: ^7.4.0`、`meta` に限定する。
-- `package:flutter/material.dart`、`package:flutter/cupertino.dart`、`package:material_ui`、および ccpocket 固有ドメインには一切依存しない。
+- `package:flutter/material.dart`、`package:flutter/cupertino.dart`、`package:material_ui`、および Sozoro 固有ドメインには一切依存しない。
 - テーマ（値等価性 `==`/`hashCode` を備えた `MarkdownThemeData`）、選択ハンドル外観（`MarkdownSelectionHandleBuilder`）、拡大鏡（`MarkdownMagnifierBuilder`）、コンテキストメニュー（`MarkdownContextMenuBuilder`）、各種ノードビルダー（`MarkdownBuilders`）はすべて外から注入可能とし、将来的な独立切り出しにも耐える設計とした。
 
 ### 2.2 モジュール構成
@@ -89,7 +89,7 @@ Flutter の `SelectionArea` を使用せず、**カスタム `RenderSelectablePa
   - 自動スクロールの移動量は画面空間の視覚座標（`visualDy`）で計算し、対象 `ScrollPosition` の `AxisDirection`（通常 `down` / チャット `ListView(reverse: true)` の `up`）に合わせて符号を自動反転する。
   - `MarkdownSelectionAutoscrollConfig` で `topPad`・`bottomPad`（コンポーザーバーや SafeArea を考慮）・`useHostUnionGate` を調整でき、チャットリストのようにメッセージ単体がリスト全体より小さい場面でも画面端で安定して自動スクロールする。
 - **チャットでの `allowCrossDocumentSelection: false`**
-  - コントローラ自体は複数ドキュメント跨ぎ選択に対応（デフォルト `true`）するが、ccpocket のチャット画面ではリスト上位の単一コントローラを `allowCrossDocumentSelection: false` で構成する。
+  - コントローラ自体は複数ドキュメント跨ぎ選択に対応（デフォルト `true`）するが、Sozoro のチャット画面ではリスト上位の単一コントローラを `allowCrossDocumentSelection: false` で構成する。
   - これにより、ハンドルドラッグや Select All は開始メッセージ（`documentId`）の先頭〜末尾でクランプされて隣接バブルへ誤って跨ぐことがなく、別バブルをロングタップした際も単一コントローラ上で競合なく選択が切り替わる。
 
 ### 2.4 コピーフォーマッタ (`selection_formatter.dart`)
@@ -170,9 +170,9 @@ Flutter の `SelectionArea` を使用せず、**カスタム `RenderSelectablePa
 
 ---
 
-## 3. ccpocket への統合
+## 3. Sozoro への統合
 
-このパッケージは [CC Pocket](https://github.com/K9i-0/ccpocket) のチャット表示のために作られ、同リポジトリの `apps/mobile/` が最初の利用者。`material_ui` やアプリ機能との接続は ccpocket 側の薄いアダプタ層（`apps/mobile/lib/widgets/markdown/ccpocket_markdown.dart`）にあり、その構成は ccpocket の `docs/markdown-kit-architecture.md` に書いてある。以下で `apps/mobile/` と書いてあるパスは ccpocket リポジトリのもの。
+このパッケージは [Sozoro](https://github.com/K9i-0/sozoro) のチャット表示のために作られ、同リポジトリの `apps/mobile/` が最初の利用者。`material_ui` やアプリ機能との接続は Sozoro 側の薄いアダプタ層（`apps/mobile/lib/widgets/markdown/ccpocket_markdown.dart`）にあり、その構成は Sozoro の `docs/markdown-kit-architecture.md` に書いてある。以下で `apps/mobile/` と書いてあるパスは Sozoro リポジトリのもの。
 
 ---
 
@@ -196,9 +196,9 @@ Flutter の `SelectionArea` を使用せず、**カスタム `RenderSelectablePa
 ### 5.1 公開 API の範囲
 
 - 公開 API は `lib/markdown_kit.dart` が `show` で列挙したものだけ。`lib/src/` にあっても列挙されていないもの（ブロックごとのウィジェット、ハンドルのオーバーレイ、自動スクロールのセッション、文書登録のヘルパー、LRU キャッシュなど）は内部実装で、互換性を保証しない。
-- パッケージ自身のテストは内部を検証するために `src/` を import してよい。利用側（ccpocket を含む）は barrel だけを import する。例外は `apps/mobile/test/streaming_bubble_test.dart` の 1 箇所で、理由をその場に書いてある。
-- コードブロックの見た目を変える拡張点は 2 つに分かれている。中身（ハイライト）は `codeHighlighter`、枠（ヘッダーやコピーボタン）は `codeBlockBuilder`。`codeBlockBuilder` に渡る `codeContent` は不透明なウィジェットとして配置だけ行い、型を調べたり作り直したりしない。以前 ccpocket がこれを行っていて、パッケージ側が段落を `Directionality` で包んだ際にハイライトが無効になった。
-- `contextMenuBuilder` を渡さない場合は `MarkdownDefaultContextMenu` が出る（widgets のみで描画、ラベル差し替え可）。ccpocket は常に自前のビルダーを渡すので影響しない。
+- パッケージ自身のテストは内部を検証するために `src/` を import してよい。利用側（Sozoro を含む）は barrel だけを import する。例外は `apps/mobile/test/streaming_bubble_test.dart` の 1 箇所で、理由をその場に書いてある。
+- コードブロックの見た目を変える拡張点は 2 つに分かれている。中身（ハイライト）は `codeHighlighter`、枠（ヘッダーやコピーボタン）は `codeBlockBuilder`。`codeBlockBuilder` に渡る `codeContent` は不透明なウィジェットとして配置だけ行い、型を調べたり作り直したりしない。以前 Sozoro がこれを行っていて、パッケージ側が段落を `Directionality` で包んだ際にハイライトが無効になった。
+- `contextMenuBuilder` を渡さない場合は `MarkdownDefaultContextMenu` が出る（widgets のみで描画、ラベル差し替え可）。Sozoro は常に自前のビルダーを渡すので影響しない。
 - `example/` は barrel だけを import するアプリで、widget test を CI で実行している。公開 API に不足が出ると、まずここで気づける。`lib/main.dart` がチャット・エディタ・ショーケースの 3 タブで、`lib/editor.dart` はエディタ（ライブプレビュー、2.7 参照）だけを単独でも起動できる。`web/` があり、GitHub Pages で公開する（5.2 参照）。
 - `analysis_options.yaml` で `public_member_api_docs` を有効にしている。公開メンバーに doc コメントが無いと解析が失敗する。
 

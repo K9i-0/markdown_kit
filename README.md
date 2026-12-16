@@ -51,7 +51,7 @@ by token inside a scrolling list — and that is where they hurt:
 
 Built on `package:flutter/widgets.dart` only (no Material or Cupertino import),
 so every colour, style, handle, menu and block can be replaced. Written for and
-battle-tested in [CC Pocket](https://github.com/K9i-0/ccpocket), a coding-agent
+battle-tested in [Sozoro](https://github.com/K9i-0/sozoro), a coding-agent
 client shipping on iOS, Android, macOS, Linux and Windows.
 
 ## Benchmarks
@@ -316,9 +316,9 @@ macOS, a keystroke took 9 ms total — 6 ms in Flutter's text field and under
   RTL, large text scales and hostile inputs. All 652 CommonMark spec examples
   run in CI: 573 match, and `test/commonmark_spec/baseline.json` documents
   every difference and why (mostly raw HTML shown as text by design).
-- **Used in production**: [CC Pocket](https://github.com/K9i-0/ccpocket) renders
+- **Used in production**: [Sozoro](https://github.com/K9i-0/sozoro) renders
   every chat message, plan and file preview with `markdown_kit`. Its
-  [adapter layer](https://github.com/K9i-0/ccpocket/blob/main/apps/mobile/lib/widgets/markdown/ccpocket_markdown.dart)
+  [adapter layer](https://github.com/K9i-0/sozoro/blob/main/apps/mobile/lib/widgets/markdown/ccpocket_markdown.dart)
   is a full Material integration reference (theme mapping, platform toolbar,
   syntax highlighting, tappable file paths, image handling).
 - **Platforms**: Pure Flutter widgets with no platform-specific code; tested on

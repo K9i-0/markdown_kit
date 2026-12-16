@@ -41,7 +41,7 @@
 - **贴合触控的选择手柄** — 不透明的 44pt 命中区域可避免误触列表滚动或系统返回手势，拖至边缘时会自动滚动列表。
 - **干净的复制体验** — 默认复制无列表符号和代码块标题栏的纯净文本，也支持**复制为 Markdown**以保留原有结构。
 
-仅依赖 `package:flutter/widgets.dart`（不引入 Material 或 Cupertino），颜色、文本样式、手柄、菜单及各类块组件均可完全替换。它最初为编程 Agent 客户端 [CC Pocket](https://github.com/K9i-0/ccpocket) 打造，并已在 iOS、Android、macOS、Linux 和 Windows 上经过生产环境实战检验。
+仅依赖 `package:flutter/widgets.dart`（不引入 Material 或 Cupertino），颜色、文本样式、手柄、菜单及各类块组件均可完全替换。它最初为编程 Agent 客户端 [Sozoro](https://github.com/K9i-0/sozoro) 打造，并已在 iOS、Android、macOS、Linux 和 Windows 上经过生产环境实战检验。
 
 ## 性能基准测试
 
@@ -237,6 +237,6 @@ MarkdownView(
 ## 测试质量、生产应用与许可证
 
 - **测试覆盖**：约 1,900 项测试，涵盖解析、流式渲染、布局绘制、文本选择、RTL 从右到左排版、大字号缩放与恶意极端输入。CI 会运行 CommonMark 规范全部 652 个示例：其中 573 个完全匹配，其余差异及原因（主要为按设计以纯文本展示的原始 HTML）均记录在 `test/commonmark_spec/baseline.json` 中。
-- **生产应用**：[CC Pocket](https://github.com/K9i-0/ccpocket) 使用 `markdown_kit` 渲染所有聊天消息、计划和文件预览。其[适配层代码](https://github.com/K9i-0/ccpocket/blob/main/apps/mobile/lib/widgets/markdown/ccpocket_markdown.dart)提供了接入 Material 应用的完整参考（主题映射、平台原生选择工具栏、代码高亮、可点击文件路径与图片处理）。
+- **生产应用**：[Sozoro](https://github.com/K9i-0/sozoro) 使用 `markdown_kit` 渲染所有聊天消息、计划和文件预览。其[适配层代码](https://github.com/K9i-0/sozoro/blob/main/apps/mobile/lib/widgets/markdown/ccpocket_markdown.dart)提供了接入 Material 应用的完整参考（主题映射、平台原生选择工具栏、代码高亮、可点击文件路径与图片处理）。
 - **支持平台**：纯 Flutter Widget 实现，不含平台原生代码；CI 在 Linux 上运行测试，示例应用已构建并部署至 Web（`example/web/`）。
 - **许可证**：MIT。一项测试夹具采用其他许可证，详见 [NOTICE.md](NOTICE.md)。
