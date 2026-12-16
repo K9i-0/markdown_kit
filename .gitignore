@@ -4,6 +4,7 @@ build/
 coverage/
 pubspec.lock
 doc/api/
+.DS_Store
 
 # Promo video media and render outputs
 tool/promo/raw/
