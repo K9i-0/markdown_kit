@@ -3,10 +3,11 @@ import 'package:flutter/widgets.dart';
 import 'package:markdown_kit/markdown_kit.dart';
 
 import 'math.dart';
+import 'mermaid.dart';
 import 'theme.dart';
 
-/// Document exercising every block, inline construct, alert kind, math
-/// rendering mode, custom inline rule, details section, footnote and RTL text.
+/// Document exercising every block, inline construct, alert kind, math and
+/// diagram rendering mode, custom inline rule, details section, footnote and RTL text.
 const showcaseDocument = r'''
 # Feature showcase
 
@@ -47,6 +48,7 @@ SliverMarkdownView(
   builders: MarkdownBuilders(
     inlineLatexBuilder: buildInlineMath,
     blockLatexBuilder: buildBlockMath,
+    codeBlockBuilder: buildCodeBlockWithMermaid,
     customInlineBuilder: buildIssuePill,
   ),
 )
@@ -55,6 +57,7 @@ SliverMarkdownView(
 | Feature | Default | Extensible via |
 | :------ | :-----: | -------------: |
 | Code blocks | Monospace frame | `codeHighlighter`, `codeBlockBuilder` |
+| Mermaid diagrams | Code block | `codeBlockBuilder` |
 | LaTeX math | Unicode text | `inlineLatexBuilder`, `blockLatexBuilder` |
 | Alerts | 5 GitHub kinds | `alertBuilder` |
 | Custom tokens | Plain text | `MarkdownInlineRule` + `customInlineBuilder` |
@@ -87,6 +90,31 @@ Quicksort averages \(O(n \log n)\) comparisons. Its recurrence is
 and the Gaussian integral is
 
 \[\int_{-\infty}^{\infty} e^{-x^2}\,dx = \sqrt{\pi}\]
+
+## Diagrams
+
+A closed `mermaid` fence is drawn with `mermaid_flutter`. Press **Code** in its
+header for the source, or toggle **Mermaid: Diagram** in the bar above to
+compare it with the default code block.
+
+```mermaid
+flowchart LR
+  A[Tokens] --> B[Parser]
+  B --> C{Fence closed?}
+  C -->|No| D[Code block]
+  C -->|Yes| E[Diagram]
+```
+
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant A as App
+  participant M as Model
+  U->>A: Ask a question
+  A->>M: Send prompt
+  M-->>A: Stream tokens
+  A-->>U: Render Markdown
+```
 
 ## Details & quotes
 
@@ -150,7 +178,7 @@ class IssueReferenceRule extends MarkdownInlineRule {
 }
 
 /// Showcase tab demonstrating [SliverMarkdownView], all supported constructs,
-/// math builder fallback vs typesetting, custom inline rules, and inspecting
+/// math and Mermaid builders vs their fallbacks, custom inline rules, and inspecting
 /// Copy vs Copy as Markdown output.
 class ShowcaseTab extends StatefulWidget {
   /// Creates the showcase tab.
@@ -170,6 +198,7 @@ class _ShowcaseTabState extends State<ShowcaseTab> {
   final _selection = MarkdownSelectionController();
 
   bool _typesetMath = true;
+  bool _drawMermaid = true;
   bool _customInline = true;
   String? _notice;
   ({String label, String content})? _copiedPreview;
@@ -267,6 +296,7 @@ class _ShowcaseTabState extends State<ShowcaseTab> {
       }),
       inlineLatexBuilder: _typesetMath ? buildInlineMath : null,
       blockLatexBuilder: _typesetMath ? buildBlockMath : null,
+      codeBlockBuilder: _drawMermaid ? buildCodeBlockWithMermaid : null,
       customInlineBuilder: _customInline ? _buildCustomInline : null,
     );
 
@@ -332,6 +362,14 @@ class _ShowcaseTabState extends State<ShowcaseTab> {
               on: _typesetMath,
               colors: colors,
               onChanged: (on) => setState(() => _typesetMath = on),
+            ),
+            const SizedBox(width: 8),
+            ToggleChip(
+              key: const ValueKey('showcase-mermaid'),
+              label: _drawMermaid ? 'Mermaid: Diagram' : 'Mermaid: Code',
+              on: _drawMermaid,
+              colors: colors,
+              onChanged: (on) => setState(() => _drawMermaid = on),
             ),
             const SizedBox(width: 8),
             ToggleChip(

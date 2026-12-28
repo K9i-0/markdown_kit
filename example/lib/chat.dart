@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:markdown_kit/markdown_kit.dart';
 
 import 'math.dart';
+import 'mermaid.dart';
 import 'theme.dart';
 
 /// Maximum width of the floating chat composer capsule.
@@ -121,6 +122,43 @@ their widgets and layout without re-parsing.
 </details>
 ''';
 
+/// A reply with diagrams: each streams in as code and is drawn when its fence
+/// closes.
+const _diagramReply = r'''
+## How a login request flows
+
+The source below streams in as an ordinary code block. When the closing fence
+arrives, it is replaced by the diagram.
+
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant A as App
+  participant S as Auth server
+  U->>A: Enter password
+  A->>S: POST /login
+  alt Valid
+    S-->>A: Access token
+    A-->>U: Show home
+  else Invalid
+    S-->>A: 401
+    A-->>U: Show error
+  end
+```
+
+The app then decides what to do each time it needs the token:
+
+```mermaid
+flowchart LR
+  A[Need token] --> B{Expired?}
+  B -->|No| C[Use it]
+  B -->|Yes| D[Refresh]
+```
+
+Press **Code** in a diagram's header to read or select its source. **Copy as
+Markdown** keeps the source either way.
+''';
+
 typedef _ChatPreset = ({String id, String label, String prompt, String reply});
 
 const _presets = <_ChatPreset>[
@@ -141,6 +179,12 @@ const _presets = <_ChatPreset>[
     label: 'Scroll & selection',
     prompt: 'Explain how selection survives scrolling in a chat list.',
     reply: _longGuideReply,
+  ),
+  (
+    id: 'diagram',
+    label: 'Mermaid diagram',
+    prompt: 'Draw a diagram of a login request.',
+    reply: _diagramReply,
   ),
 ];
 
@@ -357,6 +401,9 @@ class _ChatTabState extends State<ChatTab> {
     }
     if (lower.contains('scroll') || lower.contains('select')) {
       return _longGuideReply;
+    }
+    if (lower.contains('diagram') || lower.contains('mermaid')) {
+      return _diagramReply;
     }
     return sampleReply;
   }
@@ -901,6 +948,7 @@ class _MessageItem extends StatelessWidget {
               onLinkTap: (url, title) => onLinkTap(url),
               inlineLatexBuilder: buildInlineMath,
               blockLatexBuilder: buildBlockMath,
+              codeBlockBuilder: buildCodeBlockWithMermaid,
             ),
           ),
         ],

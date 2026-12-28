@@ -12,6 +12,7 @@ dependencies:
   flutter_math_fork: ^0.7.4
   markdown_kit:
     path: ../
+  mermaid_flutter: ^0.8.0
 
 dev_dependencies:
   flutter_test:

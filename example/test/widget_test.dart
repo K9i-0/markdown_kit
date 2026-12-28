@@ -6,6 +6,9 @@ import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:markdown_kit/markdown_kit.dart';
 import 'package:markdown_kit_example/main.dart';
+import 'package:markdown_kit_example/mermaid.dart';
+import 'package:markdown_kit_example/theme.dart';
+import 'package:mermaid_flutter/mermaid_flutter.dart';
 
 void main() {
   testWidgets('streams a new reply into the chat', (tester) async {
@@ -203,5 +206,189 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('showcase-dismiss-preview')));
     await tester.pump();
     expect(find.byKey(const ValueKey('showcase-copied-preview')), findsNothing);
+  });
+
+  testWidgets('Showcase draws Mermaid diagrams and copies their source', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    String? clipboard;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          clipboard =
+              (call.arguments as Map<Object?, Object?>)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+
+    await tester.pumpWidget(const ExampleApp(initialTab: ExampleTab.showcase));
+    await tester.pump();
+    await tester.scrollUntilVisible(
+      find.byType(MermaidDiagram),
+      300,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const ValueKey('showcase-scroll')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.pump();
+    expect(find.byType(MermaidDiagram), findsWidgets);
+
+    // The bar above falls back to the plain code block and back.
+    await tester.tap(find.byKey(const ValueKey('showcase-mermaid')));
+    await tester.pump();
+    expect(find.text('Mermaid: Code'), findsOneWidget);
+    expect(find.byType(MermaidDiagram), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('showcase-mermaid')));
+    await tester.pump();
+    expect(find.text('Mermaid: Diagram'), findsOneWidget);
+    expect(find.byType(MermaidDiagram), findsWidgets);
+
+    await tester.tap(find.byKey(const ValueKey('showcase-select-all')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('showcase-copy-markdown')));
+    await tester.pump();
+    expect(clipboard, contains('```mermaid\nflowchart LR\n  A[Tokens]'));
+    expect(clipboard, contains('```mermaid\nsequenceDiagram\n'));
+    expect(tester.takeException(), isNull);
+  });
+
+  group('buildCodeBlockWithMermaid', () {
+    Future<void> pumpMarkdown(
+      WidgetTester tester,
+      String data, {
+      bool isStreaming = false,
+      MarkdownThemeData? theme,
+    }) async {
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: SingleChildScrollView(
+            child: MarkdownView(
+              data: data,
+              isStreaming: isStreaming,
+              theme: theme,
+              builders: const MarkdownBuilders(
+                codeBlockBuilder: buildCodeBlockWithMermaid,
+              ),
+            ),
+          ),
+        ),
+      );
+      // A diagram that fails to draw gives way to its code a frame later.
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    }
+
+    Finder code(String text) => find.textContaining(text, findRichText: true);
+
+    testWidgets('switches between the diagram and its source', (tester) async {
+      await pumpMarkdown(tester, '```mermaid\nflowchart LR\n  A --> B\n```');
+      expect(find.byType(MermaidDiagram), findsOneWidget);
+      expect(code('A --> B'), findsNothing);
+
+      await tester.tap(find.text('Code'));
+      await tester.pump();
+      expect(find.byType(MermaidDiagram), findsNothing);
+      expect(code('A --> B'), findsOneWidget);
+
+      await tester.tap(find.text('Diagram'));
+      await tester.pump();
+      expect(find.byType(MermaidDiagram), findsOneWidget);
+    });
+
+    testWidgets('stays code while streaming and draws once closed', (
+      tester,
+    ) async {
+      const reply = 'Intro\n\n```mermaid\nflowchart LR\n  A --> B\n```\n\nEnd';
+      final closed = reply.indexOf('\n```\n') + 4;
+      for (var end = 1; end < closed; end++) {
+        await pumpMarkdown(tester, reply.substring(0, end), isStreaming: true);
+        expect(find.text('Code'), findsNothing);
+        expect(find.byType(MermaidDiagram), findsNothing);
+      }
+      expect(code('A --> B'), findsOneWidget);
+
+      await pumpMarkdown(
+        tester,
+        reply.substring(0, closed + 1),
+        isStreaming: true,
+      );
+      expect(find.byType(MermaidDiagram), findsOneWidget);
+      await pumpMarkdown(tester, reply);
+      expect(find.byType(MermaidDiagram), findsOneWidget);
+    });
+
+    testWidgets('keeps code that cannot be drawn', (tester) async {
+      for (final source in [
+        'flowchart LR\n  A[Unclosed --> B',
+        'notADiagram\n  A --> B',
+        'flowchart TB',
+        '%% comment\nsequenceDiagram',
+      ]) {
+        await pumpMarkdown(tester, '```mermaid\n$source\n```');
+        expect(find.byType(MermaidDiagram), findsNothing, reason: source);
+        expect(find.text('Code'), findsNothing, reason: source);
+        expect(code(source), findsOneWidget);
+      }
+      await pumpMarkdown(tester, '```dart\nfinal a = 1;\n```');
+      expect(find.text('dart'), findsOneWidget);
+      expect(code('final a = 1;'), findsOneWidget);
+    });
+
+    testWidgets('draws a one-line diagram', (tester) async {
+      await pumpMarkdown(tester, '```mermaid\ngraph LR; A-->B\n```');
+      expect(find.byType(MermaidDiagram), findsOneWidget);
+    });
+
+    testWidgets('scales a tall diagram down', (tester) async {
+      final chain = [for (var i = 0; i < 20; i++) '  N$i --> N${i + 1}'];
+      await pumpMarkdown(
+        tester,
+        '```mermaid\nflowchart TD\n${chain.join('\n')}\n```',
+      );
+      final fitted = find.ancestor(
+        of: find.byType(MermaidDiagram),
+        matching: find.byType(FittedBox),
+      );
+      expect(tester.getSize(fitted).height, 420);
+    });
+
+    testWidgets('follows the theme and measures again when fonts load', (
+      tester,
+    ) async {
+      const data = '```mermaid\nflowchart LR\n  A --> B\n```';
+      MermaidDiagram diagram() => tester.widget(find.byType(MermaidDiagram));
+
+      await pumpMarkdown(tester, data);
+      expect(diagram().theme, isNull);
+      await pumpMarkdown(tester, data, theme: ExampleColors.dark.markdown);
+      expect(diagram().theme, MermaidTheme.darkTheme);
+
+      final before = tester.state(find.byType(MermaidDiagram));
+      await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+        SystemChannels.system.name,
+        SystemChannels.system.codec.encodeMessage(<String, Object?>{
+          'type': 'fontsChange',
+        }),
+        (_) {},
+      );
+      await tester.pump();
+      expect(tester.state(find.byType(MermaidDiagram)), isNot(same(before)));
+      expect(tester.takeException(), isNull);
+    });
   });
 }

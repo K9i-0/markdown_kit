@@ -176,6 +176,7 @@ MarkdownTheme(
 | `onLinkTap` | 链接点击回调（未设置时链接不可点击）。 |
 
 - **LaTeX 数学公式**：内置解析 `\(…\)` 和 `\[…\]` 并以可读 Unicode 文本展示，不捆绑排版引擎。接入 [flutter_math_fork](https://pub.dev/packages/flutter_math_fork) 可直接参考并复制 [`example/lib/math.dart`](example/lib/math.dart)。`$…$` 语法默认关闭，可通过 `MarkdownParserOptions(enableDollarLatex: true)` 开启（避免价格等常规文本被误识别为公式）。
+- **Mermaid 图表**：` ```mermaid ` 围栏默认按普通代码块显示，可通过 `codeBlockBuilder` 渲染为图表。接入 [mermaid_flutter](https://pub.dev/packages/mermaid_flutter) 可直接参考并复制 [`example/lib/mermaid.dart`](example/lib/mermaid.dart)。
 - **自定义行内语法**：继承 `MarkdownInlineRule` 并传入 `MarkdownParserOptions.inlineRules`，再通过 `customInlineBuilder` 渲染生成的 `CustomInline`（例如文件路径、@提及、Issue 编号等）。
 - **右键/选择菜单与桌面端交互**：未设置 `contextMenuBuilder` 时会使用内置菜单（复制、复制为 Markdown、全选，见 `MarkdownDefaultContextMenu`，支持文案本地化）；传入 `contextMenuBuilder` 后可结合 `MarkdownSelectionScopeState` 绘制平台原生工具栏。桌面端开箱支持鼠标拖拽、双击选词、三击选块、Shift+方向键以及系统复制/全选快捷键。
 

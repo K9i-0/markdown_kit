@@ -215,6 +215,10 @@ unchanged theme triggers no rebuilds.
   [flutter_math_fork](https://pub.dev/packages/flutter_math_fork) integration.
   `$…$` is opt-in via `MarkdownParserOptions(enableDollarLatex: true)` so prose
   with prices is not treated as math.
+- **Mermaid diagrams**: ` ```mermaid ` fences are ordinary code blocks until you
+  draw them from `codeBlockBuilder`. See
+  [`example/lib/mermaid.dart`](example/lib/mermaid.dart) for a drop-in
+  [mermaid_flutter](https://pub.dev/packages/mermaid_flutter) integration.
 - **Custom inline syntax**: Subclass `MarkdownInlineRule`, pass it in
   `MarkdownParserOptions.inlineRules`, and render `CustomInline` via
   `customInlineBuilder` (e.g. file paths, mentions, issue numbers).

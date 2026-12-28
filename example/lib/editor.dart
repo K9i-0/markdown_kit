@@ -28,6 +28,7 @@ import 'editor/sample_document.dart';
 import 'editor/scroll_sync.dart';
 import 'editor/source_pane.dart';
 import 'math.dart';
+import 'mermaid.dart';
 import 'theme.dart';
 
 export 'theme.dart' show EditorColors;
@@ -140,6 +141,7 @@ class _EditorPageState extends State<EditorPage> {
     onLinkTap: (url, _) => setState(() => _notice = url),
     inlineLatexBuilder: buildInlineMath,
     blockLatexBuilder: buildBlockMath,
+    codeBlockBuilder: buildCodeBlockWithMermaid,
   );
   // Finds each block of the preview again on screen. A method, so the view
   // is handed an equal function on every build.

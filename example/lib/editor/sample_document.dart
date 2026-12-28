@@ -44,6 +44,13 @@ formula:
 
 \[\int_0^1 x^2\,dx = \frac{1}{3}\]
 
+A `mermaid` fence is drawn as a diagram:
+
+```mermaid
+flowchart LR
+  A[Source] --> B[Parser] --> C[Preview]
+```
+
 <details>
 <summary>How the two sides stay in step</summary>
 
